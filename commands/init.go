@@ -64,7 +64,6 @@ func initWebDir(reader *bufio.Reader) error {
 		data = lowerDir
 	}
 
-	
 	err = config.SetConfigValue("web", data, true)
 	if err != nil {
 		return fmt.Errorf("保存访问安全目录失败: %v", err)

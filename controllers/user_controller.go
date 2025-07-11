@@ -23,7 +23,7 @@ func NewUserController(db *gorm.DB) *UserController {
 
 // CreateUserRequest 创建用户请求结构
 type CreateUserRequest struct {
-    Name     string `json:"name" binding:"required"`
+    Name     string `json:"username" binding:"required"`
     Password string `json:"password" binding:"required,min=6"`
 }
 

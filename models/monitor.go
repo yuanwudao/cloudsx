@@ -40,10 +40,10 @@ type Monitor struct {
 	NetPacketsRecv    uint64 `json:"net_packets_recv"`     // 接收数据包数
 
 	// 磁盘IO指标
-	IOReadCount       uint64 `json:"io_read_count,omitempty"`    // 读操作次数
-	IOWriteCount      uint64 `json:"io_write_count,omitempty"`   // 写操作次数
-	IOReadBytes       uint64 `json:"io_read_bytes,omitempty"`    // 读取字节数
-	IOWriteBytes      uint64 `json:"io_write_bytes,omitempty"`   // 写入字节数
+	IOReadCount       uint64 `json:"io_read_count"`    // 读操作次数
+	IOWriteCount      uint64 `json:"io_write_count"`   // 写操作次数
+	IOReadBytes       uint64 `json:"io_read_bytes"`    // 读取字节数
+	IOWriteBytes      uint64 `json:"io_write_bytes"`   // 写入字节数
 }
 
 // TableName 设置表名
@@ -116,20 +116,20 @@ func (m *MonitorModel) CollectSystemMetrics() (*Monitor, error) {
 		return nil, fmt.Errorf("获取网络IO信息失败: %v", err)
 	}
 	for _, counter := range netCounters {
-		metrics.NetBytesSent += counter.BytesSent
-		metrics.NetBytesRecv += counter.BytesRecv
-		metrics.NetPacketsSent += counter.PacketsSent
-		metrics.NetPacketsRecv += counter.PacketsRecv
+		metrics.NetBytesSent = counter.BytesSent
+		metrics.NetBytesRecv = counter.BytesRecv
+		metrics.NetPacketsSent = counter.PacketsSent
+		metrics.NetPacketsRecv = counter.PacketsRecv
 	}
 
 	// 采集磁盘IO指标
 	diskIO, err := disk.IOCounters()
 	if err == nil {
 		for _, io := range diskIO {
-			metrics.IOReadCount += io.ReadCount
-			metrics.IOWriteCount += io.WriteCount
-			metrics.IOReadBytes += io.ReadBytes
-			metrics.IOWriteBytes += io.WriteBytes
+			metrics.IOReadCount = io.ReadCount
+			metrics.IOWriteCount = io.WriteCount
+			metrics.IOReadBytes = io.ReadBytes
+			metrics.IOWriteBytes = io.WriteBytes
 		}
 	}
 
@@ -182,7 +182,7 @@ func (m *Monitor) MarshalJSON() ([]byte, error) {
         Timestamp string `json:"timestamp"`
     }{
         Alias:     (*Alias)(m),
-        Timestamp: m.Timestamp.Format("2006-01-02 15:04:00"),
+        Timestamp: m.Timestamp.Format("2006-01-02 15:04:05"),
     })
 }
 
@@ -231,39 +231,35 @@ func (m *MonitorModel) Query(startTime, endTime time.Time) ([]*Monitor, error) {
     }
 
 	var tempList []tempMonitor
-	query := m.db.Table("monitors").
-        Select(fmt.Sprintf(`
+	query := m.db.Table("monitors")
+
+	if groupBy != "timestamp" {
+		query = query.Select(fmt.Sprintf(`
 			%s as timestamp,
 			AVG(cpu_usage_percent) as cpu_usage_percent,
 			MAX(cpu_core_count) as cpu_core_count,
 			AVG(memory_used_percent) as memory_used_percent,
 			AVG(disk_used_percent) as disk_used_percent,
-			SUM(io_read_count) as io_read_count,
-			SUM(io_write_count) as io_write_count,
-			SUM(io_read_bytes) as io_read_bytes,
-			SUM(io_write_bytes) as io_write_bytes,
-			SUM(net_bytes_sent) as net_bytes_sent,
-			SUM(net_bytes_recv) as net_bytes_recv,
-			SUM(net_packets_sent) as net_packets_sent,
-			SUM(net_packets_recv) as net_packets_recv,
+			CAST(AVG(io_read_count) AS INTEGER) as io_read_count,
+            CAST(AVG(io_write_count) AS INTEGER) as io_write_count,
+            CAST(AVG(io_read_bytes) AS INTEGER) as io_read_bytes,
+            CAST(AVG(io_write_bytes) AS INTEGER) as io_write_bytes,
+            CAST(AVG(net_bytes_sent) AS INTEGER) as net_bytes_sent,
+            CAST(AVG(net_bytes_recv) AS INTEGER) as net_bytes_recv,
+            CAST(AVG(net_packets_sent) AS INTEGER) as net_packets_sent,
+            CAST(AVG(net_packets_recv) AS INTEGER) as net_packets_recv,
 			MAX(id) as id
-		`, groupBy)).
-        Where("timestamp BETWEEN ? AND ?", startTime, endTime)
-
-	if groupBy != "timestamp" {
-		query = query.Group(groupBy)
+		`, groupBy)).Group(groupBy)
 	}
-        
-    query = query.Order("timestamp DESC")
 
-	// var list []*Monitor
+    query = query.Where("timestamp BETWEEN ? AND ?", startTime, endTime).Order("timestamp ASC")
 	if err := query.Find(&tempList).Error; err != nil {
 		return nil, err
 	}
 
 	var list []*Monitor
     for _, temp := range tempList {
-        ts, err := time.Parse("2006-01-02 15:04:00", temp.Timestamp)
+        ts, err := time.Parse("2006-01-02T15:04:05.9999999-07:00", temp.Timestamp)
         if err != nil {
             ts = time.Now()
         }

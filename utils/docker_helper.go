@@ -62,6 +62,7 @@ type ContainerInfo struct {
 	Created    string
 	Command    string
 	Networks   map[string]string // 网络名称 -> IP地址
+	Running    bool
 }
 
 // CreateContainer 创建并启动容器
@@ -176,6 +177,7 @@ func (d *DockerHelper) ListContainers(all bool) ([]ContainerInfo, error) {
 			Created:    time.Unix(c.Created, 0).Format("2006-01-02 15:04:05"),
 			Command:    c.Command,
 			Networks:   networks,
+			Running:    inspect.State.Running,
 		})
 	}
 

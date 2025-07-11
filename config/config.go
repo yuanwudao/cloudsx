@@ -1,7 +1,7 @@
 package config
 
 import (
-    // "log"
+    "strings"
     "fmt"
 
     "github.com/spf13/viper"
@@ -77,7 +77,7 @@ func SetConfigValue(key string, value interface{}, save bool) error {
     }
 
     // 设置 viper 中的值
-    viper.Set(key, value)
+    viper.Set(strings.ToLower(key), value)
 
     // 更新内存中的配置实例
     if err := viper.Unmarshal(&configInstance); err != nil {
@@ -106,5 +106,5 @@ func IsValidConfigKey(key string) bool {
         "data":       true,
         "web":        true,
     }
-    return validKeys[key]
+    return validKeys[strings.ToLower(key)]
 }

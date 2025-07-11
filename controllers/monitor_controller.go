@@ -1,13 +1,13 @@
 package controllers
 
 import (
-    "net/http"
-    "time"
+	"net/http"
+	"time"
 
-    "github.com/gin-gonic/gin"
-    "gorm.io/gorm"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
-    "github.com/nabin13862715183/cloudsx/models"
+	"github.com/nabin13862715183/cloudsx/models"
 )
 
 // MonitorController 资源监控控制器
@@ -42,24 +42,14 @@ func (uc *MonitorController) GetCurrentMonitor(c *gin.Context) {
 
 // GetTimeMonitor 获取指定时间段内的监控数据
 func (uc *MonitorController) GetTimeMonitor(c *gin.Context) {
-	type CreateMonitorRequest struct {
-		StartTime string `json:"start_time"`
-		EndTime   string `json:"end_time"`
-	}
-	
-	var req CreateMonitorRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		if err.Error() != "EOF" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-	}
+	start := c.Query("start_time")
+	end := c.Query("end_time")
 
 	var startTime time.Time
-    if req.StartTime == "" {
+    if start == "" {
         startTime = time.Now().Add(-24 * time.Hour)
     } else {
-        parsedStartTime, err := time.Parse("2006-01-02 15:04:05", req.StartTime)
+        parsedStartTime, err := time.Parse("2006-01-02 15:04:05", start)
         if err != nil {
             c.JSON(http.StatusBadRequest, gin.H{"error": "start_time格式错误，应为2006-01-02 15:04:05"})
             return
@@ -68,21 +58,21 @@ func (uc *MonitorController) GetTimeMonitor(c *gin.Context) {
     }
 
 	var endTime time.Time
-    if req.EndTime == "" {
+    if end == "" {
         endTime = time.Now() // 默认当前时间
     } else {
-        parsedEndTime, err := time.Parse("2006-01-02 15:04:05", req.EndTime)
+        parsedEndTime, err := time.Parse("2006-01-02 15:04:05", end)
         if err != nil {
             c.JSON(http.StatusBadRequest, gin.H{"error": "end_time格式错误，应为2006-01-02 15:04:05"})
             return
         }
         endTime = parsedEndTime
     }
-
+	
 	monitorModel := models.NewMonitorModel(uc.db)
     result, err := monitorModel.Query(startTime, endTime)
     if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "获取监控数据失败"})
+        c.JSON(http.StatusInternalServerError, gin.H{"error": "获取监控数据失败: " + err.Error()})
         return
     }
 

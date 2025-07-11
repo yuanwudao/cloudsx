@@ -2,6 +2,7 @@ package controllers
 
 import (
     "net/http"
+    "strconv"
 
     "github.com/gin-gonic/gin"
     "gorm.io/gorm"
@@ -127,11 +128,31 @@ func (fc *FtpController) GetUser(c *gin.Context) {
 
 // ListUsers 获取所有用户列表
 func (fc *FtpController) ListUsers(c *gin.Context) {
-	type CreateUserRequest struct {
-        Offset int    `json:"offset"`
-        Limit  int    `json:"limit"`
-        Name   string `json:"name"`
+	offsetStr := c.Query("offset")
+
+	if offsetStr == "" {
+		offsetStr = "0"
+	}
+
+	offset, err := strconv.Atoi(offsetStr)
+    if err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的offset（必须为数字）"})
+        return
     }
+
+	limitStr := c.Query("limit")
+
+	if limitStr == "" {
+		limitStr = "30"
+	}
+
+	limit, err := strconv.Atoi(limitStr)
+    if err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的limit（必须为数字）"})
+        return
+    }
+
+	name := c.Query("name")
 
 	var req CreateUserRequest
     if err := c.ShouldBindJSON(&req); err != nil {
@@ -142,7 +163,7 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
     }
 
 	var ftpUser *models.FTPUser
-	result, err := ftpUser.ListUsers(fc.db, req.Offset, req.Limit, req.Name)
+	result, err := ftpUser.ListUsers(fc.db, offset, limit, name)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

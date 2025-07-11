@@ -513,50 +513,50 @@ func extractFirstCloudsxURL(content string) (string, string) {
         }
         
         switch n.Type {
-        case html.ElementNode:
-            switch n.Data {
-            case "cloudsx":
-                if !found {
-                    for c := n.FirstChild; c != nil; c = c.NextSibling {
-                        if c.Type == html.TextNode {
-                            url := strings.TrimSpace(c.Data)
-                            if url != "" {
-                                firstURL = url
-                                found = true
-                                break
-                            }
-                        }
-                    }
-                }
-                
-                return
-                
-            default:
-                result.WriteString("<" + n.Data)
-                for _, attr := range n.Attr {
-                    result.WriteString(fmt.Sprintf(` %s="%s"`, attr.Key, html.EscapeString(attr.Val)))
-                }
-                result.WriteString(">")
-                
-                for c := n.FirstChild; c != nil; c = c.NextSibling {
-                    traverse(c, skipLevel)
-                }
-                
-                if !selfClosingTags[n.Data] {
-                    result.WriteString("</" + n.Data + ">")
-                }
-            }
-            
-        case html.TextNode:
-            result.WriteString(html.EscapeString(n.Data))
-            
-        case html.CommentNode:
-            result.WriteString("<!--" + n.Data + "-->")
-            
-        default:
-            for c := n.FirstChild; c != nil; c = c.NextSibling {
-                traverse(c, skipLevel)
-            }
+			case html.ElementNode:
+				switch n.Data {
+				case "cloudsx":
+					if !found {
+						for c := n.FirstChild; c != nil; c = c.NextSibling {
+							if c.Type == html.TextNode {
+								url := strings.TrimSpace(c.Data)
+								if url != "" {
+									firstURL = url
+									found = true
+									break
+								}
+							}
+						}
+					}
+					
+					return
+					
+				default:
+					result.WriteString("<" + n.Data)
+					for _, attr := range n.Attr {
+						result.WriteString(fmt.Sprintf(` %s="%s"`, attr.Key, html.EscapeString(attr.Val)))
+					}
+					result.WriteString(">")
+					
+					for c := n.FirstChild; c != nil; c = c.NextSibling {
+						traverse(c, skipLevel)
+					}
+					
+					if !selfClosingTags[n.Data] {
+						result.WriteString("</" + n.Data + ">")
+					}
+				}
+				
+			case html.TextNode:
+				result.WriteString(html.EscapeString(n.Data))
+				
+			case html.CommentNode:
+				result.WriteString("<!--" + n.Data + "-->")
+				
+			default:
+				for c := n.FirstChild; c != nil; c = c.NextSibling {
+					traverse(c, skipLevel)
+				}
         }
     }
     
@@ -605,9 +605,7 @@ func checkAppInstallationStatus(id string) (bool, error) {
         return false, fmt.Errorf("读取shop目录失败: %v", err)
     }
     
-    prefix := fmt.Sprintf("app_%s_", id)
-    installedSuffix := "_install"
-    uninstallSuffix := "_uninstall"
+    prefix := fmt.Sprintf("app_%s", id)
     
     for _, file := range files {
         if file.IsDir() {
@@ -616,14 +614,38 @@ func checkAppInstallationStatus(id string) (bool, error) {
         
         fileName := file.Name()
         if strings.HasPrefix(fileName, prefix) {
-            if strings.HasSuffix(fileName, installedSuffix) {
-                return true, nil
-            }
-            if strings.HasSuffix(fileName, uninstallSuffix) {
-                return false, nil
-            }
+            return true, nil
         }
     }
     
     return false, nil
+}
+
+// GetInstallNum 获取已安装的应用数量
+func (uc *ShopController) GetInstallNum(c *gin.Context) {
+	cfg := config.Get()
+
+	if cfg == nil || cfg.Data == "" {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "配置未加载或数据目录字段为空"})
+		return
+	}
+	
+    shopDir := filepath.Join(cfg.Data, "shop")
+    
+    if _, err := os.Stat(shopDir); os.IsNotExist(err) {
+        if err := os.MkdirAll(shopDir, 0755); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Errorf("创建shop目录失败: %v", err)})
+            return
+        }
+    }
+    
+    files, err := os.ReadDir(shopDir)
+    if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Errorf("读取shop目录失败: %v", err)})
+        return
+    }
+
+	c.JSON(http.StatusOK, gin.H{
+		"num": len(files),
+	})
 }

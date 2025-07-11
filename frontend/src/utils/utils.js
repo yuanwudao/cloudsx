@@ -121,25 +121,6 @@ export default {
         }
         return str.replace('字符串防加法', '');
     },
-    // 处理图片域名,部分域名未在后端处理
-    imageDomain(path){
-        if(!path){
-            return 'http://www.91jf.com/newweb/public/images/nophoto.gif';
-        }
-        if(path.indexOf('http://') !== -1 || path.indexOf('https://') !== -1){
-            if(path.indexOf('pic.91jf.com') != -1){
-                return path.replace('pic.91jf.com', 'img.91jf.com');
-            } else {
-                return path;
-            }
-        } else {
-            if(path.indexOf('attachment') !== -1 || path.indexOf('uploads') !== -1){
-                return 'http://www.91jf.com'+path.replace('./', '/');
-            } else {
-                return 'http://img3.91jf.com'+path.replace('./', '/');
-            }
-        }
-    },
     // 将20220304格式转换为2022-03-04
     YmdToDate(str) {
         str = str.toString();

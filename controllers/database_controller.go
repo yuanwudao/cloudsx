@@ -23,21 +23,32 @@ func NewDatabaseController(db *gorm.DB) *DatabaseController {
 
 // GetDatabaseList 获取数据库凭证列表
 func (uc *DatabaseController) GetDatabaseList(c *gin.Context) {
-	type CreateDatabaseRequest struct {
-        Offset int `json:"offset"`
-        Limit  int `json:"limit"`
+	offsetStr := c.Query("offset")
+
+	if offsetStr == "" {
+		offsetStr = "0"
+	}
+	
+	offset, err := strconv.Atoi(offsetStr)
+    if err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的offset（必须为数字）"})
+        return
     }
 
-	var req CreateDatabaseRequest
-    if err := c.ShouldBindJSON(&req); err != nil {
-		if err.Error() != "EOF" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
+	limitStr := c.Query("limit")
+
+	if limitStr == "" {
+		limitStr = "30"
+	}
+
+	limit, err := strconv.Atoi(limitStr)
+    if err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的limit（必须为数字）"})
+        return
     }
 
 	credentialModel := models.NewDBCredentialModel(uc.db)
-	result, err := credentialModel.List(req.Offset, req.Limit)
+	result, err := credentialModel.List(offset, limit)
     if err != nil {
         c.JSON(http.StatusInternalServerError, gin.H{"error": "获取数据库凭证列表失败"})
     }

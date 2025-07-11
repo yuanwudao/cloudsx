@@ -24,6 +24,8 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB) {
 	accountCtrl := controllers.NewAccountController()
 	configCtrl := controllers.NewConfigController()
 	ftpCtrl := controllers.NewFtpController(db)
+	crontabCtrl := controllers.NewCrontabController()
+	webCtrl := controllers.NewWebController()
 	
 	apiGroup := engine.Group("/api")
 	{
@@ -37,13 +39,16 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB) {
 		SetupAccountRouter(apiGroup, accountCtrl)
 		SetupConfigRouter(apiGroup, configCtrl)
 		SetupFtpRouter(apiGroup, ftpCtrl)
+		SetupCrontabRouter(apiGroup, crontabCtrl)
+		SetupWebRouter(apiGroup, webCtrl)
 	}
 }
 
 // CORS中间件
 func corsMiddleware() gin.HandlerFunc {
     return func(c *gin.Context) {
-        c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
+        c.Writer.Header().Set("Access-Control-Allow-Origin", c.Request.Header.Get("Origin"))
+		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
         c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
         c.Writer.Header().Set("Access-Control-Allow-Headers", "Origin, Content-Type, Accept, Authorization")
 

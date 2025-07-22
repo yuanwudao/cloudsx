@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"bytes"
 )
 
 // UserInfo 表示系统用户的信息
@@ -35,6 +36,7 @@ func GetCurrentSystemUser() (*UserInfo, error) {
 	if username == "" {
 		return nil, fmt.Errorf("无法获取当前用户名")
 	}
+	
 	return GetUserByUsername(username)
 }
 
@@ -74,6 +76,18 @@ func DeleteUser(username string) error {
 	return deleteUserUnix(username)
 }
 
+// executeCommand 封装执行命令的逻辑
+func executeCommand(name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	err := cmd.Run()
+	if err != nil {
+		return "", fmt.Errorf("执行命令 %s %v 失败: %v", name, args, err)
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
 // 内部函数：Unix系统获取用户信息
 func getUserByUsernameUnix(username string) (*UserInfo, error) {
 	cmd := exec.Command("id", "-u", username)
@@ -94,13 +108,16 @@ func getUserByUsernameUnix(username string) (*UserInfo, error) {
 		return nil, fmt.Errorf("获取用户GID失败: %v", err)
 	}
 	gid := strings.TrimSpace(string(gidBytes))
-
-	cmd = exec.Command("id", "-c", username)
-	commentBytes, err := cmd.Output()
+	// 获取用户注释
+	passwdInfo, err := executeCommand("getent", "passwd", username)
 	if err != nil {
-		return nil, fmt.Errorf("获取用户注释失败: %v", err)
+		return nil, err
 	}
-	comment := strings.TrimSpace(string(commentBytes))
+	fields := strings.Split(passwdInfo, ":")
+	if len(fields) < 5 {
+		return nil, fmt.Errorf("无法解析用户注释信息")
+	}
+	comment := fields[4]
 
 	cmd = exec.Command("sh", "-c", fmt.Sprintf("getent passwd %s | cut -d: -f6", username))
 	homeBytes, err := cmd.Output()

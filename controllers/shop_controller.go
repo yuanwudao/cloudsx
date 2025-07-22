@@ -87,23 +87,27 @@ func (uc *ShopController) GetSpuList(c *gin.Context) {
 
 // GetSkuList 获取商品列表
 func (uc *ShopController) GetSkuList(c *gin.Context) {
-	type CreateSkuRequest struct {
-        Offset int `json:"offset"`
-        Limit  int `json:"limit"`
-        Id     int `json:"id" binding:"required"`
-    }
-
-	var req CreateSkuRequest
-    if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	id := c.Query("id")
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请指定分类ID"})
 		return
-    }
+	}
 
-	client := utils.NewApiClient().SetDebug(false)
+	offset := c.Query("offset")
+	if offset == "" {
+		offset = "0"
+	}
+
+	limit := c.Query("limit")
+	if limit == "" {
+		limit = "30"
+	}
+
+	client := utils.NewApiClient().SetDebug(true)
 	params := map[string]interface{}{
-		"offset": req.Offset,
-		"limit":  req.Limit,
-		"spu_id":  req.Id,
+		"offset": offset,
+		"limit":  limit,
+		"spu_id":  id,
 	}
 
 	resp, err := client.PostJSON("/goods/sku/list", params)
@@ -122,6 +126,8 @@ func (uc *ShopController) GetSkuList(c *gin.Context) {
         Name  	string 	`json:"name"`
         Image 	string 	`json:"image"`
         Price 	string 	`json:"price"`
+        Url 	string 	`json:"url"`
+        Desc 	string 	`json:"des"`
 		Install bool  	`json:"install"`
     }
 
@@ -168,6 +174,8 @@ func (uc *ShopController) GetSkuList(c *gin.Context) {
             Name:    itemMap["name"].(string),
             Image:   itemMap["image"].(string),
 			Price: 	 itemMap["price"].(string),
+			Desc: 	 itemMap["description"].(string),
+			// Url: 	 itemMap["urls"].([]interface{}),
 			Install: isInstalled,
         })
     }

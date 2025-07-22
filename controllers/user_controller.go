@@ -237,21 +237,31 @@ func (uc *UserController) GetCurrent(c *gin.Context) {
 
 // ListUsers 获取用户列表
 func (uc *UserController) ListUsers(c *gin.Context) {
-	type CreateUserRequest struct {
-        Offset int    `json:"offset"`
-        Limit  int    `json:"limit"`
-        Name   string `json:"name"`
+	offsetStr := c.Query("offset")
+	limitStr := c.Query("limit")
+	name := c.Query("name")
+
+	if offsetStr == "" {
+		offsetStr = "0"
+	}
+
+	if limitStr == "" {
+		limitStr = "30"
+	}
+
+	offset, err := strconv.Atoi(offsetStr)
+    if err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的查询位置（必须为数字）"})
+        return
     }
 
-	var req CreateUserRequest
-    if err := c.ShouldBindJSON(&req); err != nil {
-		if err.Error() != "EOF" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
+	limit, err := strconv.Atoi(limitStr)
+    if err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的查询数量（必须为数字）"})
+        return
     }
 
-    result, err := models.GetUserList(uc.db, req.Offset, req.Limit, req.Name)
+    result, err := models.GetUserList(uc.db, offset, limit, name)
     if err != nil {
         c.JSON(http.StatusInternalServerError, gin.H{"error": "获取用户列表失败"})
         return

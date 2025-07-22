@@ -30,14 +30,26 @@ const doRequest = (method, url,params) => {
         let requestConfig = {
             method,
             url,
+            headers: {
+                Authorization: authorization,
+                'Content-Type': 'application/json'
+            },
             params: method.toLowerCase() === 'get' ? params : undefined,
-            data: method.toLowerCase() !== 'get' ? JSON.stringify(params) : undefined
+            data: method.toLowerCase() !== 'get' ? params : undefined
         };
+
+        if (params instanceof FormData) {
+            requestConfig.headers['Content-Type'] = 'multipart/form-data';
+        } else if (method.toLowerCase() !== 'get') {
+            requestConfig.data = JSON.stringify(params);
+            requestConfig.headers['Content-Type'] = 'application/json';
+        }
 
         instance(requestConfig).then(function (response) {
             let status = response.status
             let data = response.data
-
+            // let contentType = response.headers.get('content-type');
+            // console.log(contentType);
             if (status == 401) {
                 router.push('/login');
             }

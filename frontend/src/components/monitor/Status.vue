@@ -16,7 +16,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref,onBeforeUnmount } from 'vue';
 import api from '@/utils/api.js';
 import ECharts from '@/components/ECharts.vue';
 
@@ -24,6 +24,7 @@ const loadOption = ref(null);
 const cpuOption = ref(null);
 const memOption = ref(null);
 const diskOption = ref(null);
+const timeoutId = ref(null);
 
 const makeOption = (value,title) => {
     let rate = Number(value).toFixed(1);
@@ -124,12 +125,14 @@ const getMonitor = () => {
         cpuOption.value = makeOption(res.cpu_usage_percent, 'CPU');
         memOption.value = makeOption(res.memory_used_percent, '内存');
         diskOption.value = makeOption(res.disk_used_percent, '/');
-
-        setTimeout(() => {
+        timeoutId.value = setTimeout(() => {
             getMonitor();
         }, 5000);
     })
 }
 
 getMonitor();
+onBeforeUnmount(() => {
+    clearTimeout(timeoutId.value);
+});
 </script>

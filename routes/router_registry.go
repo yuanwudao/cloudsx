@@ -26,6 +26,7 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB) {
 	ftpCtrl := controllers.NewFtpController(db)
 	crontabCtrl := controllers.NewCrontabController()
 	webCtrl := controllers.NewWebController()
+	wsCtrl := controllers.NewWSController()
 	
 	apiGroup := engine.Group("/api")
 	{
@@ -41,6 +42,7 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB) {
 		SetupFtpRouter(apiGroup, ftpCtrl)
 		SetupCrontabRouter(apiGroup, crontabCtrl)
 		SetupWebRouter(apiGroup, webCtrl)
+		SetupWSRouter(apiGroup, wsCtrl)
 	}
 }
 

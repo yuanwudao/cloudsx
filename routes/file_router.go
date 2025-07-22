@@ -19,5 +19,8 @@ func SetupFileRouter(r *gin.RouterGroup, controller *controllers.FileController)
 		fileGroup.POST("/dir", controller.Create)   //创建目录
 		fileGroup.POST("/copy", controller.Copy)   //复制文件
 		fileGroup.GET("/root", controller.GetRootDirectory)   //获取当前系统的根目录
+		fileGroup.PUT("/move", controller.Move)   //移动文件或目录
+		fileGroup.POST("/zip", controller.Zip)   //将目录压缩成ZIP文件
+		fileGroup.POST("/unzip", controller.UnZip)   //将ZIP文件解压到指定目录
 	}
 }

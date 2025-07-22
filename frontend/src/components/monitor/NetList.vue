@@ -16,7 +16,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref,onBeforeUnmount } from 'vue';
 import api from '@/utils/api.js';
 import utils from '@/utils/utils.js';
 import ECharts from '@/components/ECharts.vue';
@@ -135,6 +135,9 @@ const getMonitorData = () => {
 }
 
 getMonitorData();
+onBeforeUnmount(() => {
+    clearTimeout(timeoutId.value);
+});
 </script>
 
 <style scoped>

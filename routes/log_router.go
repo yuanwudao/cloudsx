@@ -10,5 +10,7 @@ func SetupLogRouter(r *gin.RouterGroup, controller *controllers.LogController) {
 	logGroup.Use(AuthMiddleware())
 	{
 		logGroup.GET("/admin", controller.GetAdminLogs)   //取管理员日志列表
+		logGroup.GET("/system", controller.GetSystemLogs)   //获取系统日志列表
+		logGroup.GET("/files", controller.GetSystemFiles)   //获取系统日志文件
 	}
 }

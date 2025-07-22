@@ -11,6 +11,7 @@ import (
 	"strings"
 	"strconv"
 	"runtime"
+	"github.com/mholt/archiver/v3"
 )
 
 type FileInfo struct {
@@ -319,4 +320,14 @@ func GetRootDirectory() string {
 		default:
 			return string(os.PathSeparator)
 	}
+}
+
+// ZipDirectory 将目录压缩成 ZIP 文件
+func ZipDirectory(sourceDir, destZip string) error {
+	return archiver.Archive([]string{sourceDir}, destZip)
+}
+
+// UnzipDirectory 将 ZIP 文件解压到指定目录
+func UnzipDirectory(zipFile, destDir string) error {
+	return archiver.Unarchive(zipFile, destDir)
 }

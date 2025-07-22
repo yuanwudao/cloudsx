@@ -54,4 +54,9 @@ h1,h2,h3,h4,h5,h6,button,input,select,textarea {
     height: 80px;
     display: block;
 }
+body > div[style*="position: absolute; top: -50000px; width: 50000px"] {
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+}
 </style>

@@ -27,6 +27,7 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB) {
 	crontabCtrl := controllers.NewCrontabController()
 	webCtrl := controllers.NewWebController()
 	wsCtrl := controllers.NewWSController()
+	securityCtrl := controllers.NewSecurityController()
 	
 	apiGroup := engine.Group("/api")
 	{
@@ -43,6 +44,7 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB) {
 		SetupCrontabRouter(apiGroup, crontabCtrl)
 		SetupWebRouter(apiGroup, webCtrl)
 		SetupWSRouter(apiGroup, wsCtrl)
+		SetupSecurityRouter(apiGroup, securityCtrl)
 	}
 }
 

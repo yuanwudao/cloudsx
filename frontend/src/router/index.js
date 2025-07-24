@@ -66,7 +66,7 @@ const routes = [
                 component: () => import('@/views/Security.vue'),
                 meta: {
                     requireAuth: true,
-                    title: '安全'
+                    title: '安全组'
                 }
             },
             {

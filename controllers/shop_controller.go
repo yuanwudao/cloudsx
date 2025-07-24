@@ -103,7 +103,7 @@ func (uc *ShopController) GetSkuList(c *gin.Context) {
 		limit = "30"
 	}
 
-	client := utils.NewApiClient().SetDebug(true)
+	client := utils.NewApiClient().SetDebug(false)
 	params := map[string]interface{}{
 		"offset": offset,
 		"limit":  limit,
@@ -168,6 +168,14 @@ func (uc *ShopController) GetSkuList(c *gin.Context) {
             c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
             return
         }
+
+		var url string
+		urls, ok := itemMap["urls"].([]interface{})
+		if ok && len(urls) > 0 {
+			if urlVal, ok := urls[0].(string); ok {
+				url = urlVal
+			}
+		}
         
         filteredList = append(filteredList, SkuItem{
             ID:      int(itemMap["id"].(float64)),
@@ -175,7 +183,7 @@ func (uc *ShopController) GetSkuList(c *gin.Context) {
             Image:   itemMap["image"].(string),
 			Price: 	 itemMap["price"].(string),
 			Desc: 	 itemMap["description"].(string),
-			// Url: 	 itemMap["urls"].([]interface{}),
+			Url: 	 url,
 			Install: isInstalled,
         })
     }
@@ -189,7 +197,7 @@ func (uc *ShopController) GetSkuList(c *gin.Context) {
 // GetSkuInfo 获取指定商品信息
 func (uc *ShopController) GetSkuInfo(c *gin.Context) {
 	id := c.Param("id")
-	client := utils.NewApiClient().SetDebug(false)
+	client := utils.NewApiClient().SetDebug(true)
 	params := map[string]interface{}{
 		"id":  id,
 	}
@@ -212,6 +220,7 @@ func (uc *ShopController) GetSkuInfo(c *gin.Context) {
         SN        string `json:"sn"`
         Price     string `json:"price"`
         Content   string `json:"content"`
+        Desc   	  string `json:"des"`
         Url 	  string `json:"url"`
         Installed bool 	 `json:"install"`
     }
@@ -229,15 +238,17 @@ func (uc *ShopController) GetSkuInfo(c *gin.Context) {
         }
     }
 
-	content := ""
-	url := ""
-    if contentVal, ok := dataMap["content"].(string); ok {
-        content, url = extractFirstCloudsxURL(contentVal)
-    }
-
 	isInstall, err := checkAppInstallationStatus(id)
 	if err != nil {
         c.JSON(http.StatusInternalServerError, gin.H{"error": "检查应用安装状态失败"})
+	}
+
+	var url string
+	urls, ok := dataMap["urls"].([]interface{})
+	if ok && len(urls) > 0 {
+		if urlVal, ok := urls[0].(string); ok {
+			url = urlVal
+		}
 	}
 
 	skuInfo := SkuInfo{
@@ -246,7 +257,8 @@ func (uc *ShopController) GetSkuInfo(c *gin.Context) {
         Image:   	imageURL,
         SN:      	dataMap["sn"].(string),
         Price:   	dataMap["price"].(string),
-        Content: 	content,
+        Desc: 		dataMap["des"].(string),
+        Content: 	dataMap["content"].(string),
         Url: 	 	url,
 		Installed:  isInstall,
     }

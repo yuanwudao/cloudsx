@@ -5,7 +5,7 @@
 </template>
 
 <script setup>
-import { ref,defineEmits,defineProps,computed } from 'vue';
+import { ref,computed } from 'vue';
 import api from '@/utils/api.js';
 
 const options = ref([]);

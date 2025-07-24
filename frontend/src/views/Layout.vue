@@ -52,7 +52,7 @@
                 </el-menu-item>
                 <el-menu-item index="/security">
                     <el-icon><Lock /></el-icon>
-                    <span>安全</span>
+                    <span>安全组</span>
                 </el-menu-item>
                 <el-menu-item index="/file">
                     <el-icon><Folder /></el-icon>

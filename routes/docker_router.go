@@ -41,6 +41,7 @@ func SetupDockerRouter(r *gin.RouterGroup, controller *controllers.DockerControl
 		toolGroup.POST("/tar", controller.TarDirectory) //将目录打包为tar流（用于镜像构建）
 		toolGroup.POST("/import", controller.ImportImage) //从tar文件导入镜像
 		toolGroup.GET("/export", controller.ExportImage) //将镜像导出为tar文件
+		toolGroup.GET("/config", controller.GetConfig) //获取Docker的配置信息
 	}
 	//挂载
 	volumeGroup := dcokerGroup.Group("/volume")

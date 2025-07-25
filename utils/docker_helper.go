@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"runtime"
 
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
@@ -763,4 +764,173 @@ func (d *DockerHelper) PruneVolumes() (types.VolumesPruneReport, error) {
 		return types.VolumesPruneReport{}, fmt.Errorf("清理卷失败: %w", err)
 	}
 	return report, nil
+}
+
+// DockerRegistryConfig 镜像仓库相关配置
+type DockerRegistryConfig struct {
+	RegistryMirrors    []string          `json:"registry-mirrors"`
+	InsecureRegistries []string          `json:"insecure-registries"`
+	RegistryConfig     map[string]interface{} `json:"registry-config"`
+	AllowedRegistries  []string          `json:"allowed-registries"`
+	BlockedRegistries  []string          `json:"blocked-registries"`
+}
+
+// DockerNetworkConfig 网络相关配置
+type DockerNetworkConfig struct {
+	Bridge        string   `json:"bridge"`
+	DefaultNetwork string   `json:"default-network"`
+	Networks      []string `json:"networks"`
+}
+
+// DockerStorageConfig 存储相关配置
+type DockerStorageConfig struct {
+	Driver           string            `json:"driver"`
+	DriverStatus     [][2]string       `json:"driver-status"`
+	RootDir          string            `json:"root-dir"`
+	GraphDriverInfo  map[string]string `json:"graph-driver-info"`
+}
+
+// DockerCompleteConfig 完整的Docker配置信息
+type DockerCompleteConfig struct {
+	GeneralInfo      types.Info          `json:"general-info"`
+	SocketPath       string              `json:"socket-path"`
+	ConfigFilePath   string              `json:"config-file-path"`
+	RegistryConfig   DockerRegistryConfig `json:"registry-config"`
+	NetworkConfig    DockerNetworkConfig  `json:"network-config"`
+	StorageConfig    DockerStorageConfig  `json:"storage-config"`
+	DebugMode        bool                `json:"debug-mode"`
+	LogLevel         string              `json:"log-level"`
+	Experimental     bool                `json:"experimental"`
+}
+
+// GetDockerCompleteConfig 获取Docker的完整配置信息
+func (d *DockerHelper) GetDockerCompleteConfig() (DockerCompleteConfig, error) {
+	cli := d.client
+
+	// 获取基本信息
+	info, err := cli.Info(context.Background())
+	if err != nil {
+		return DockerCompleteConfig{}, fmt.Errorf("获取Docker基本信息失败: %w", err)
+	}
+
+	// 确定操作系统相关路径
+	osType := runtime.GOOS
+	socketPath := ""
+	configFilePath := ""
+
+	switch osType {
+	case "linux":
+		socketPath = "/var/run/docker.sock"
+		configFilePath = "/etc/docker/daemon.json"
+	case "windows":
+		socketPath = "npipe:////./pipe/docker_engine"
+		configFilePath = "C:\\ProgramData\\docker\\config\\daemon.json"
+	case "darwin":
+		socketPath = "/var/run/docker.sock"
+		configFilePath = "~/Library/Group Containers/group.com.docker/settings.json"
+	default:
+		socketPath = "未知操作系统的默认路径"
+		configFilePath = "未知操作系统的配置文件路径"
+	}
+
+	// 初始化空的仓库配置结构，确保所有字段都有默认空值
+	registryConfig := DockerRegistryConfig{
+		RegistryMirrors:    []string{}, // 空数组
+		InsecureRegistries: []string{}, // 空数组
+		AllowedRegistries:  []string{}, // 空数组
+		BlockedRegistries:  []string{}, // 空数组
+		RegistryConfig:     make(map[string]interface{}), // 空对象
+	}
+
+	// 读取daemon.json配置文件
+	daemonConfig := struct {
+		RegistryMirrors   []string          `json:"registry-mirrors"`
+		InsecureRegistries []string          `json:"insecure-registries"`
+		AllowedRegistries []string          `json:"allowed-registries"`
+		BlockedRegistries []string          `json:"blocked-registries"`
+		RegistryConfig    map[string]interface{} `json:"registry-config"`
+		Debug             bool              `json:"debug"`
+		LogLevel          string            `json:"log-level"`
+		Experimental      bool              `json:"experimental"`
+		Bridge            string            `json:"bridge"`
+		DefaultNetwork    string            `json:"default-network"`
+	}{}
+
+	// 尝试读取和解析配置文件
+	if configFilePath != "" {
+		// 处理macOS的路径
+		if osType == "darwin" {
+			configFilePath = strings.Replace(configFilePath, "~", os.Getenv("HOME"), 1)
+		}
+
+		data, err := os.ReadFile(configFilePath)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				fmt.Printf("警告: 读取配置文件失败 %s: %v\n", configFilePath, err)
+			}
+		} else {
+			if err := json.Unmarshal(data, &daemonConfig); err != nil {
+				fmt.Printf("警告: 解析配置文件失败 %s: %v\n", configFilePath, err)
+			} else {
+				// 只有当配置文件中有值时才覆盖默认空值
+				if daemonConfig.RegistryMirrors != nil {
+					registryConfig.RegistryMirrors = daemonConfig.RegistryMirrors
+				}
+				if daemonConfig.InsecureRegistries != nil {
+					registryConfig.InsecureRegistries = daemonConfig.InsecureRegistries
+				}
+				if daemonConfig.AllowedRegistries != nil {
+					registryConfig.AllowedRegistries = daemonConfig.AllowedRegistries
+				}
+				if daemonConfig.BlockedRegistries != nil {
+					registryConfig.BlockedRegistries = daemonConfig.BlockedRegistries
+				}
+				if daemonConfig.RegistryConfig != nil {
+					registryConfig.RegistryConfig = daemonConfig.RegistryConfig
+				}
+			}
+		}
+	}
+
+	// 获取网络列表
+	var networks []string
+	networkList, err := cli.NetworkList(context.Background(), types.NetworkListOptions{})
+	if err == nil {
+		for _, network := range networkList {
+			networks = append(networks, network.Name)
+		}
+	} else {
+		fmt.Printf("警告: 获取网络列表失败: %v\n", err)
+		networks = []string{} // 确保网络列表为空数组而非nil
+	}
+
+	// 提取图形驱动相关信息
+	graphDriverInfo := make(map[string]string)
+	for _, status := range info.DriverStatus {
+		if len(status) == 2 {
+			graphDriverInfo[status[0]] = status[1]
+		}
+	}
+
+	// 构建完整配置信息
+	return DockerCompleteConfig{
+		GeneralInfo: info,
+		SocketPath:  socketPath,
+		ConfigFilePath: configFilePath,
+		RegistryConfig: registryConfig,
+		NetworkConfig: DockerNetworkConfig{
+			Bridge:        daemonConfig.Bridge,
+			DefaultNetwork: daemonConfig.DefaultNetwork,
+			Networks:      networks,
+		},
+		StorageConfig: DockerStorageConfig{
+			Driver:          info.Driver,
+			DriverStatus:    info.DriverStatus,
+			RootDir:         info.DockerRootDir,
+			GraphDriverInfo: graphDriverInfo,
+		},
+		DebugMode:    daemonConfig.Debug,
+		LogLevel:     daemonConfig.LogLevel,
+		Experimental: daemonConfig.Experimental || info.ExperimentalBuild,
+	}, nil
 }

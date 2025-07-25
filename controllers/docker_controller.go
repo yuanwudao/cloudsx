@@ -761,3 +761,21 @@ func (uc *DockerController) ImportImage(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{})
 }
+
+// GetConfig 获取Docker的配置信息
+func (uc *DockerController) GetConfig(c *gin.Context) {
+	helper, err := utils.NewDockerHelper()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("初始化Docker客户端失败: %v", err)})
+		return
+	}
+	defer helper.Close()
+
+	result, err := helper.GetDockerCompleteConfig()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, result)
+}

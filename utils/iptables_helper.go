@@ -145,13 +145,141 @@ func (sg *IPTablesSecurityGroup) DeleteRule(rule Rule) error {
 }
 
 // ListRules 列出规则
-func (sg *IPTablesSecurityGroup) ListRules(direction Direction) ([]string, error) {
+func (sg *IPTablesSecurityGroup) ListRules(direction Direction) ([]Rule, error) {
 	chain := sg.getChainByDirection(direction)
-	rules, err := sg.ipt.List(sg.table, chain)
+	rawRules, err := sg.ipt.List(sg.table, chain)
 	if err != nil {
 		return nil, fmt.Errorf("列出规则失败: %v", err)
 	}
+
+	var rules []Rule
+	for _, rawRule := range rawRules {
+		// 解析单条规则字符串为Rule结构体
+		rule, err := parseRawRule(rawRule, direction)
+		if err != nil {
+			return nil, fmt.Errorf("解析规则失败: %v, 原始规则: %s", err, rawRule)
+		}
+		rules = append(rules, rule)
+	}
 	return rules, nil
+}
+
+// 解析原始iptables规则字符串为Rule结构体
+func parseRawRule(rawRule string, direction Direction) (Rule, error) {
+	var rule Rule
+	rule.Direction = direction
+
+	// 分割规则为参数列表（处理空格，但保留带空格的注释）
+	tokens, err := tokenizeRule(rawRule)
+	if err != nil {
+		return rule, err
+	}
+
+	// 遍历参数解析各字段
+	for i := 0; i < len(tokens); i++ {
+		switch tokens[i] {
+		case "-p", "--protocol":
+			if i+1 < len(tokens) {
+				rule.Protocol = Protocol(tokens[i+1])
+				i++ // 跳过值
+			}
+		case "-s", "--source":
+			if i+1 < len(tokens) {
+				rule.SourceIP = tokens[i+1]
+				i++
+			}
+		case "-d", "--destination":
+			if i+1 < len(tokens) {
+				rule.DestIP = tokens[i+1]
+				i++
+			}
+		case "--dport", "--destination-port":
+			if i+1 < len(tokens) {
+				port, err := strconv.Atoi(tokens[i+1])
+				if err != nil {
+					return rule, fmt.Errorf("无效端口: %s", tokens[i+1])
+				}
+				rule.Port = port
+				i++
+			}
+		case "-j", "--jump":
+			if i+1 < len(tokens) {
+				rule.Policy = Policy(strings.ToLower(tokens[i+1]))
+				i++
+			}
+		case "--comment":
+			if i+1 < len(tokens) {
+				rule.Comment = tokens[i+1]
+				i++
+			}
+		}
+	}
+
+	// 补充默认值
+	if rule.Protocol == "" {
+		rule.Protocol = ALL
+	}
+	if rule.Policy == "" {
+		rule.Policy = Drop // 默认策略，可根据实际情况调整
+	}
+
+	return rule, nil
+}
+
+// 将规则字符串分割为令牌（处理带空格的注释）
+func tokenizeRule(rawRule string) ([]string, error) {
+	var tokens []string
+	inQuotes := false
+	currentToken := ""
+	quoteChar := byte(0)
+
+	for i := 0; i < len(rawRule); i++ {
+		c := rawRule[i]
+
+		// 处理引号
+		if c == '"' || c == '\'' {
+			if inQuotes && c == quoteChar {
+				inQuotes = false
+				tokens = append(tokens, currentToken)
+				currentToken = ""
+				quoteChar = 0
+				// 跳过后续空格
+				for i+1 < len(rawRule) && rawRule[i+1] == ' ' {
+					i++
+				}
+			} else if !inQuotes {
+				inQuotes = true
+				quoteChar = c
+			} else {
+				// 不同引号类型，视为普通字符
+				currentToken += string(c)
+			}
+			continue
+		}
+
+		// 处理空格
+		if !inQuotes && c == ' ' {
+			if currentToken != "" {
+				tokens = append(tokens, currentToken)
+				currentToken = ""
+			}
+			continue
+		}
+
+		currentToken += string(c)
+	}
+
+	// 添加最后一个令牌
+	if currentToken != "" {
+		tokens = append(tokens, currentToken)
+	}
+
+	// 过滤掉链相关的前缀（如"-A INPUT"）
+	if len(tokens) >= 2 && (tokens[0] == "-A" || tokens[0] == "--append") {
+		return tokens[2:], nil
+	}
+
+	return tokens, nil
 }
 
 // ClearRules 清空规则

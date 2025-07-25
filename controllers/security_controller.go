@@ -123,11 +123,7 @@ func (fc *SecurityController) ListRules(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"direction": direction,
-		"count":     len(rules),
-		"rules":     rules,
-	})
+	c.JSON(http.StatusOK, rules)
 }
 
 // ClearRules 清空规则

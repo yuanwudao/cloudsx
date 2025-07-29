@@ -6,7 +6,6 @@ import (
     "fmt"
     "strings"
 	"time"
-	"net/http"
 
     "github.com/gin-gonic/gin"
     "github.com/glebarez/sqlite"
@@ -72,10 +71,21 @@ func main() {
 	webPrefix := config.Get().Web
 	if webPrefix != "" {
 		webPrefix = strings.Trim(webPrefix, "/")
-		routePath := "/" + webPrefix + "/*any"
-		engine.StaticFS(routePath, http.Dir("web"))
-		engine.GET("/" + webPrefix + "/*any", func(c *gin.Context) {
-            c.File("web/index.html")
+		routePath := "/" + webPrefix
+		engine.GET(routePath + "/*any", func(c *gin.Context) {
+            file := c.Param("any")
+			if file == "" || file == "/" {
+				file = "index.html"
+			}else{
+				file = strings.TrimPrefix(file, "/")
+			}
+
+			fullPath := "web/" + file
+			if _, err := os.Stat(fullPath); err == nil {
+				c.File(fullPath)
+			} else {
+				c.File("web/index.html")
+			}
         })
 	}
 

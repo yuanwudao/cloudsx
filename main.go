@@ -6,6 +6,7 @@ import (
     "fmt"
     "strings"
 	"time"
+	"net/http"
 
     "github.com/gin-gonic/gin"
     "github.com/glebarez/sqlite"
@@ -68,6 +69,16 @@ func main() {
 	startMonitorTicker(monitorModel)
 
 	engine := gin.Default()
+	webPrefix := config.Get().Web
+	if webPrefix != "" {
+		webPrefix = strings.Trim(webPrefix, "/")
+		routePath := "/" + webPrefix + "/*any"
+		engine.StaticFS(routePath, http.Dir("web"))
+		engine.GET("/" + webPrefix + "/*any", func(c *gin.Context) {
+            c.File("web/index.html")
+        })
+	}
+
 	routers.InitRoutes(engine,db)
 
     port := config.Get().Port

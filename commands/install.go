@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/nabin13862715183/cloudsx/utils"
 )
 
 // 发行版类型
@@ -36,58 +38,58 @@ const (
 func CheckInstall() {
 	// 检查是否以root权限运行
 	if os.Geteuid() != 0 {
-		fmt.Println("错误：此程序需要以root权限运行，请使用sudo")
+		utils.PrintRed("错误：此程序需要以root权限运行，请使用sudo")
 		os.Exit(1)
 	}
 
 	// 获取发行版信息
 	distro, err := getDistro()
 	if err != nil {
-		fmt.Printf("获取发行版信息失败: %v\n", err)
+		utils.PrintRed("获取发行版信息失败: %v\n", err)
 		os.Exit(1)
 	}
 	fmt.Printf("检测到操作系统: %s\n", distro)
 
 	if distro == Unknown {
-		fmt.Println("不支持的Linux发行版，目前支持: CentOS, Ubuntu, Debian, Fedora, openSUSE")
+		utils.PrintRed("不支持的Linux发行版，目前支持: CentOS, Ubuntu, Debian, Fedora, openSUSE")
 		os.Exit(1)
 	}
 
 	// 处理SELinux（如果系统使用）
 	if err := handleSELinux(distro); err != nil {
-		fmt.Printf("处理SELinux失败: %v\n", err)
+		utils.PrintRed("处理SELinux失败: %v\n", err)
 		os.Exit(1)
 	}
 
 	// 安装iptables
 	if err := installIptables(distro); err != nil {
-		fmt.Printf("安装iptables失败: %v\n", err)
+		utils.PrintRed("安装iptables失败: %v\n", err)
 		os.Exit(1)
 	}
 
 	// 安装Docker
 	if err := installDocker(distro); err != nil {
-		fmt.Printf("安装Docker失败: %v\n", err)
+		utils.PrintRed("安装Docker失败: %v\n", err)
 		os.Exit(1)
 	}
 
 	// 安装Docker Compose
 	if err := installDockerCompose(distro); err != nil {
-		fmt.Printf("安装Docker Compose失败: %v\n", err)
+		utils.PrintRed("安装Docker Compose失败: %v\n", err)
 		os.Exit(1)
 	}
 
-	fmt.Println("\n所有组件安装完成！")
-	fmt.Println("建议重启系统以确保所有设置生效")
+	utils.PrintGreen("\n所有组件安装完成！")
+	utils.PrintGreen("建议重启系统以确保所有设置生效")
 
 	// 询问用户是否现在重启
 	if askReboot() {
 		if err := rebootSystem(); err != nil {
-			fmt.Printf("重启系统失败: %v\n", err)
+			utils.PrintRed("重启系统失败: %v\n", err)
 			os.Exit(1)
 		}
 	} else {
-		fmt.Println("请稍后手动重启系统以应用所有设置")
+		utils.PrintYellow("请稍后手动重启系统以应用所有设置")
 	}
 }
 
@@ -124,7 +126,7 @@ func getDistro() (Distro, error) {
 func handleSELinux(distro Distro) error {
 	// Debian/Ubuntu通常使用AppArmor而非SELinux，跳过检查
 	if distro == Debian || distro == Ubuntu {
-		fmt.Println("Debian/Ubuntu系统，通常不使用SELinux，跳过检查")
+		utils.PrintYellow("Debian/Ubuntu系统，通常不使用SELinux，跳过检查")
 		return nil
 	}
 
@@ -133,10 +135,10 @@ func handleSELinux(distro Distro) error {
 		return fmt.Errorf("获取SELinux状态失败: %v", err)
 	}
 
-	fmt.Printf("当前SELinux状态: %s\n", status)
+	utils.PrintWhite("当前SELinux状态: %s\n", status)
 
 	if status == SELinuxEnforcing || status == SELinuxPermissive {
-		fmt.Println("需要关闭SELinux...")
+		utils.PrintYellow("需要关闭SELinux...")
 
 		// 临时关闭
 		if err := setSELinuxPermissive(); err != nil {
@@ -151,9 +153,9 @@ func handleSELinux(distro Distro) error {
 		fmt.Println("SELinux已成功关闭，需要重启系统才能完全生效")
 		return nil
 	} else if status == SELinuxNotInstalled {
-		fmt.Println("系统未安装SELinux，无需操作")
+		utils.PrintYellow("系统未安装SELinux，无需操作")
 	} else {
-		fmt.Println("SELinux已处于关闭状态，无需操作")
+		utils.PrintYellow("SELinux已处于关闭状态，无需操作")
 	}
 	return nil
 }
@@ -233,7 +235,7 @@ func installIptables(distro Distro) error {
 		return startIptablesService(distro)
 	}
 
-	fmt.Println("开始安装iptables...")
+	utils.PrintWhite("开始安装iptables...")
 	var installCmd *exec.Cmd
 
 	switch distro {
@@ -261,13 +263,13 @@ func installIptables(distro Distro) error {
 		return fmt.Errorf("安装iptables失败: %v, 输出: %s", err, output)
 	}
 
-	fmt.Println("iptables安装成功")
+	utils.PrintYellow("iptables安装成功")
 	return startIptablesService(distro)
 }
 
 // 启动iptables服务
 func startIptablesService(distro Distro) error {
-	fmt.Println("启动iptables服务...")
+	utils.PrintWhite("启动iptables服务...")
 	var startCmd, enableCmd *exec.Cmd
 
 	switch distro {
@@ -292,7 +294,7 @@ func startIptablesService(distro Distro) error {
 		return fmt.Errorf("设置iptables开机启动失败: %v, 输出: %s", err, output)
 	}
 
-	fmt.Println("iptables服务启动并设置开机自启成功")
+	utils.PrintYellow("iptables服务启动并设置开机自启成功")
 	return nil
 }
 
@@ -300,11 +302,11 @@ func startIptablesService(distro Distro) error {
 func installDocker(distro Distro) error {
 	// 检查是否已安装
 	if isInstalled("docker") {
-		fmt.Println("Docker已安装")
+		utils.PrintYellow("Docker已安装")
 		return startDockerService()
 	}
 
-	fmt.Println("开始安装Docker...")
+	utils.PrintWhite("开始安装Docker...")
 
 	// 先卸载旧版本
 	removeOldDocker(distro)
@@ -324,13 +326,13 @@ func installDocker(distro Distro) error {
 		return fmt.Errorf("安装Docker包失败: %v", err)
 	}
 
-	fmt.Println("Docker安装成功")
+	utils.PrintYellow("Docker安装成功")
 	return startDockerService()
 }
 
 // 卸载旧版本Docker
 func removeOldDocker(distro Distro) {
-	fmt.Println("卸载旧版本Docker（如果存在）...")
+	utils.PrintWhite("卸载旧版本Docker（如果存在）...")
 	var removeCmd *exec.Cmd
 
 	switch distro {
@@ -348,7 +350,7 @@ func removeOldDocker(distro Distro) {
 		output, err := removeCmd.CombinedOutput()
 		if err != nil {
 			// 输出警告信息（非致命错误，不中断流程）
-			fmt.Printf("卸载旧版本Docker时出现警告: %v, 输出: %s\n", err, output)
+			utils.PrintBlue("卸载旧版本Docker时出现警告: %v, 输出: %s\n", err, output)
 		}
 	}
 }
@@ -461,7 +463,7 @@ func installDockerPackages(distro Distro) error {
 
 // 启动Docker服务
 func startDockerService() error {
-	fmt.Println("启动Docker服务...")
+	utils.PrintWhite("启动Docker服务...")
 
 	startCmd := exec.Command("systemctl", "start", "docker")
 	if output, err := startCmd.CombinedOutput(); err != nil {
@@ -473,7 +475,7 @@ func startDockerService() error {
 		return fmt.Errorf("设置Docker开机启动失败: %v, 输出: %s", err, output)
 	}
 
-	fmt.Println("Docker服务启动并设置开机自启成功")
+	utils.PrintYellow("Docker服务启动并设置开机自启成功")
 	return nil
 }
 

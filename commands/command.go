@@ -12,7 +12,7 @@ func HandleCommand(cmd string, db *gorm.DB) error {
 		case "init", "install":
 			err := Init(db)
 			if err != nil {
-				return fmt.Errorf(err.Error())
+				return fmt.Errorf("%v", err)
 			}else{
 				utils.PrintGreen("初始化完成，请启动服务器")
 			}

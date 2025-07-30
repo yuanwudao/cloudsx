@@ -4,6 +4,7 @@ import (
     "os"
     "strings"
 	"time"
+	"runtime"
 
     "github.com/gin-gonic/gin"
     "github.com/glebarez/sqlite"
@@ -32,6 +33,22 @@ func main() {
 	
 	if len(os.Args) > 1 {
         cmd := strings.ToLower(os.Args[1])
+		
+		if cmd == "-d" {
+			if runtime.GOOS == "windows" {
+				utils.PrintRed("windows系统不支持后台运行")
+			}else{
+				if err := commands.SetupLogger(true); err != nil {
+					utils.PrintRed("日志配置失败: %v", err)
+					return
+				}
+				
+				if err := commands.RunInBackground(); err != nil {
+					utils.PrintRed("无法进入后台运行: %v", err)
+				}
+			}
+		}
+
 		err := commands.HandleCommand(cmd, db)
 		if err != nil {
 			utils.PrintRed(err.Error())

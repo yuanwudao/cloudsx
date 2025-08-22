@@ -2,8 +2,6 @@ package utils
 
 import (
 	"strings"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,17 +9,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
+	// "runtime"
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/nabin13862715183/cloudsx/config"
 )
 
 // UpdateInfo 表示服务器返回的更新信息
 type UpdateInfo struct {
 	Version string `json:"version"`
 	URL     string `json:"url"`
-	Checksum string `json:"checksum"`
 }
 
 // Updater 负责处理应用程序的更新
@@ -104,57 +103,96 @@ func (u *Updater) compareVersions(version1, version2 string) int {
 }
 
 // DownloadUpdate 下载更新文件到临时目录
-func (u *Updater) DownloadUpdate(updateInfo *UpdateInfo) (string, error) {
-	// 创建临时文件
-	tmpFile, err := os.CreateTemp(u.TempDir, fmt.Sprintf("update-%s-", filepath.Base(os.Args[0])))
-	if err != nil {
-		return "", fmt.Errorf("创建临时文件失败: %v", err)
-	}
-	defer tmpFile.Close()
+func (u *Updater) ApplyUpdate(updateInfo *UpdateInfo) error {
+	cfg := config.Get()
 
-	// 下载更新文件
+	if cfg == nil || cfg.Data == "" {
+		return fmt.Errorf("配置未加载或数据目录字段为空")
+	}
+
+	versionDir := filepath.Join(cfg.Data, "version")
+	if _, err := os.Stat(versionDir); os.IsNotExist(err) {
+        if err := os.MkdirAll(versionDir, 0755); err != nil {
+            return fmt.Errorf("创建更新目录失败：%v", err)
+        }
+    }
+	fmt.Printf("更新目录: %s\n", versionDir)
+	fileName := filepath.Base(updateInfo.URL)
+	filePath := filepath.Join(versionDir, fileName)
 	resp, err := http.Get(updateInfo.URL)
 	if err != nil {
-		return "", fmt.Errorf("下载更新文件失败: %v", err)
+		return fmt.Errorf("下载安装包请求失败: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("下载更新文件失败，状态码: %d", resp.StatusCode)
+		return fmt.Errorf("下载安装包请求失败，状态码: %d", resp.StatusCode)
+	}
+	fmt.Printf("下载文件: %s\n", filePath)
+	outFile, err := os.Create(filePath)
+	if err != nil {
+		return fmt.Errorf("创建文件失败: %w", err)
+	}
+	defer outFile.Close()
+
+	_, err = io.Copy(outFile, resp.Body)
+	if err != nil {
+		os.Remove(filePath)
+		return fmt.Errorf("写入文件失败: %w", err)
 	}
 
-	// 计算下载文件的SHA256校验和
-	hash := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(tmpFile, hash), resp.Body); err != nil {
-		return "", fmt.Errorf("写入更新文件失败: %v", err)
-	}
-
-	// 验证校验和
-	downloadedChecksum := hex.EncodeToString(hash.Sum(nil))
-	if downloadedChecksum != updateInfo.Checksum {
-		return "", fmt.Errorf("校验和不匹配，期望: %s，实际: %s", updateInfo.Checksum, downloadedChecksum)
-	}
-
-	return tmpFile.Name(), nil
-}
-
-// ApplyUpdate 应用更新，替换当前二进制文件
-func (u *Updater) ApplyUpdate(updatePath string) error {
-	// 获取当前可执行文件路径
-	exePath, err := os.Executable()
+	currentDir, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("获取当前可执行文件路径失败: %v", err)
 	}
-
-	// 在Windows上，无法直接替换正在运行的可执行文件
-	// 我们需要使用一个临时批处理/脚本文件来完成替换
-	if runtime.GOOS == "windows" {
-		return u.applyUpdateWindows(updatePath, exePath)
+	
+	currentDir = filepath.Dir(currentDir)
+	fmt.Printf("执行文件目录: %s\n", currentDir)
+	err = ExtractTarGz(filePath, versionDir)
+	if err != nil {
+		return fmt.Errorf("解压失败: %v", err)
 	}
 
-	// 在Linux/macOS上，我们可以使用os.Rename替换正在运行的可执行文件
-	return u.applyUpdateUnix(updatePath, exePath)
+	tarPath := RemoveExtension(RemoveExtension(filePath))
+	fmt.Printf("解压目录: %s\n", tarPath)
+	if err := MoveFiles(tarPath, currentDir, true, false); err != nil {
+		return fmt.Errorf("移动文件失败: %v", err)
+	}
+
+	exePath := filepath.Join(currentDir, "cloudsx")
+	if err := os.Chmod(exePath, 0755); err != nil {
+		return fmt.Errorf("设置更新文件权限失败: %v", err)
+	}
+	fmt.Println("新版本号： %s\n",updateInfo.Version)
+	if err := config.SetConfigValue("version", updateInfo.Version, true); err != nil {
+		return fmt.Errorf("设置新版本号失败: %v", err)
+	}
+
+	fmt.Println("更新成功，重启应用程序...")
+	if err := syscall.Exec(exePath, os.Args, os.Environ()); err != nil {
+		return fmt.Errorf("重启应用程序失败: %v", err)
+	}
+	
+	return nil
 }
+
+// ApplyUpdate 应用更新，替换当前二进制文件
+// func (u *Updater) ApplyUpdate(updatePath string) error {
+// 	// 获取当前可执行文件路径
+// 	exePath, err := os.Executable()
+// 	if err != nil {
+// 		return fmt.Errorf("获取当前可执行文件路径失败: %v", err)
+// 	}
+
+// 	// 在Windows上，无法直接替换正在运行的可执行文件
+// 	// 我们需要使用一个临时批处理/脚本文件来完成替换
+// 	if runtime.GOOS == "windows" {
+// 		return u.applyUpdateWindows(updatePath, exePath)
+// 	}
+
+// 	// 在Linux/macOS上，我们可以使用os.Rename替换正在运行的可执行文件
+// 	return u.applyUpdateUnix(updatePath, exePath)
+// }
 
 // applyUpdateUnix 在Unix系统上应用更新
 func (u *Updater) applyUpdateUnix(updatePath, exePath string) error {

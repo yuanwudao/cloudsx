@@ -3,8 +3,6 @@ package controllers
 import (
 	"net/http"
 	"fmt"
-	"net"
-	"strconv"
 	"syscall"
 	"os"
 
@@ -139,15 +137,9 @@ func (uc *ConfigController) AppUpdate(c *gin.Context) {
 	if hasUpdate {
 		fmt.Printf("发现新版本: %s\n", updateInfo.Version)
 		// 下载更新
-		updatePath, err := updater.DownloadUpdate(updateInfo)
+		err := updater.ApplyUpdate(updateInfo)
 		if err != nil {
-			fmt.Printf("下载更新失败: %v\n", err)
-			return
-		}
-		
-		// 应用更新
-		if err := updater.ApplyUpdate(updatePath); err != nil {
-			fmt.Printf("应用更新失败: %v\n", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
 	}
@@ -157,60 +149,22 @@ func (uc *ConfigController) AppUpdate(c *gin.Context) {
 
 // getIpAddress 获取IP地址
 func (uc *ConfigController) GetIpAddress(c *gin.Context) {
-	var internalIPs []string
-
-	internal := ""
-	// internet := ""
-	ifaces, err := net.Interfaces()
-	if err == nil {
-		for _, iface := range ifaces {
-			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
-				continue
-			}
-			
-			addrs, err := iface.Addrs()
-			if err != nil {
-				continue
-			}
-			
-			for _, addr := range addrs {
-				var ip net.IP
-				switch v := addr.(type) {
-				case *net.IPNet:
-					ip = v.IP
-				case *net.IPAddr:
-					ip = v.IP
-				}
-				
-				if ip == nil || ip.IsLoopback() || ip.To4() == nil {
-					continue
-				}
-				
-				internalIPs = append(internalIPs, ip.String())
-			}
-		}
-		
-		if len(internalIPs) > 0 {
-			internal = internalIPs[0]
-		}
-	}
-
-	client := utils.NewApiClient().SetDebug(false)
-	params := map[string]interface{}{}
-	resp, err := client.PostJSON("/ip", params)
+	internal, err := utils.GetInternalIP()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "请求失败: " + err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	if resp.Code != 10000 {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "业务处理失败，错误码: " + strconv.Itoa(resp.Code) + "，错误信息: " + resp.Msg})
+
+	internet, err := utils.GetExternalIP()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"internal": internal,
-		"internet": resp.Data,
+		"internet": internet,
 	})
 }
 

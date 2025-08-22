@@ -178,6 +178,24 @@ func (cm *CronManager) listTasksUnix(page, pageSize int) (TaskListResult, error)
 			// 跳过下一行(已处理)
 			i++
 		}
+
+		if !strings.HasPrefix(lines[i], "#") {
+			parts := strings.Fields(lines[i])
+			if len(parts) >= 5 {
+				// 生成默认任务名
+				taskName := fmt.Sprintf("task_%d", len(tasks)+1)
+				// 提取调度表达式和命令
+				schedule := strings.Join(parts[:5], " ")
+				command := strings.Join(parts[5:], " ")
+				
+				tasks = append(tasks, Task{
+					Name:        taskName,
+					Description: "",
+					Command:     command,
+					Schedule:    schedule,
+				})
+			}
+		}
 	}
 
 	if len(tasks) == 0 {

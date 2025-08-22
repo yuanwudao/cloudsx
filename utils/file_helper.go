@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"runtime"
 	"github.com/mholt/archiver/v3"
+	"archive/tar"
+	"compress/gzip"
 )
 
 type FileInfo struct {
@@ -330,4 +332,187 @@ func ZipDirectory(sourceDir, destZip string) error {
 // UnzipDirectory 将 ZIP 文件解压到指定目录
 func UnzipDirectory(zipFile, destDir string) error {
 	return archiver.Unarchive(zipFile, destDir)
+}
+
+// 解压 tar.gz 文件到指定目录
+func ExtractTarGz(tarGzPath, destDir string) error {
+	// 打开 tar.gz 文件
+	file, err := os.Open(tarGzPath)
+	if err != nil {
+		return fmt.Errorf("无法打开文件: %w", err)
+	}
+	defer file.Close()
+
+	// 创建 gzip 读取器
+	gzReader, err := gzip.NewReader(file)
+	if err != nil {
+		return fmt.Errorf("创建 gzip 读取器失败: %w", err)
+	}
+	defer gzReader.Close()
+
+	// 创建 tar 读取器
+	tarReader := tar.NewReader(gzReader)
+
+	// 确保目标目录存在
+	if err := os.MkdirAll(destDir, 0755); err != nil {
+		return fmt.Errorf("创建目标目录失败: %w", err)
+	}
+
+	// 遍历 tar 归档中的文件
+	for {
+		header, err := tarReader.Next()
+		if err == io.EOF {
+			break // 到达文件末尾
+		}
+		if err != nil {
+			return fmt.Errorf("读取 tar 内容失败: %w", err)
+		}
+
+		// 构建目标路径
+		targetPath := filepath.Join(destDir, header.Name)
+
+		// 防止路径遍历攻击
+		if !strings.HasPrefix(targetPath, filepath.Clean(destDir)+string(os.PathSeparator)) {
+			return fmt.Errorf("不安全的文件路径: %s", header.Name)
+		}
+
+		// 根据文件类型处理
+		switch header.Typeflag {
+		case tar.TypeDir:
+			// 创建目录
+			if err := os.MkdirAll(targetPath, os.FileMode(header.Mode)); err != nil {
+				return fmt.Errorf("创建目录失败 %s: %w", targetPath, err)
+			}
+			fmt.Printf("创建目录: %s\n", targetPath)
+
+		case tar.TypeReg:
+			// 创建文件
+			if err := os.MkdirAll(filepath.Dir(targetPath), 0755); err != nil {
+				return fmt.Errorf("创建父目录失败 %s: %w", filepath.Dir(targetPath), err)
+			}
+
+			outFile, err := os.OpenFile(targetPath, os.O_CREATE|os.O_WRONLY, os.FileMode(header.Mode))
+			if err != nil {
+				return fmt.Errorf("创建文件失败 %s: %w", targetPath, err)
+			}
+
+			// 写入文件内容
+			if _, err := io.Copy(outFile, tarReader); err != nil {
+				outFile.Close()
+				return fmt.Errorf("写入文件内容失败 %s: %w", targetPath, err)
+			}
+			outFile.Close()
+
+			fmt.Printf("解压文件: %s\n", targetPath)
+
+		case tar.TypeSymlink:
+			// 处理符号链接
+			if err := os.Symlink(header.Linkname, targetPath); err != nil {
+				return fmt.Errorf("创建符号链接失败 %s: %w", targetPath, err)
+			}
+			fmt.Printf("创建符号链接: %s -> %s\n", targetPath, header.Linkname)
+
+		default:
+			fmt.Printf("跳过不支持的文件类型: %s (类型: %c)\n", header.Name, header.Typeflag)
+		}
+	}
+
+	return nil
+}
+
+// MoveFiles 移动源目录中的文件到目标目录
+// srcDir: 源目录路径
+// destDir: 目标目录路径
+// recursive: 是否递归移动子目录中的文件
+// flatten: 是否将所有文件平放到目标目录（忽略源目录的层级结构）
+func MoveFiles(srcDir, destDir string, recursive, flatten bool) error {
+	// 验证源目录是否存在
+	if _, err := os.Stat(srcDir); os.IsNotExist(err) {
+		return fmt.Errorf("源目录不存在: %s", srcDir)
+	}
+
+	// 创建目标目录（如果不存在）
+	if err := os.MkdirAll(destDir, 0755); err != nil {
+		return fmt.Errorf("创建目标目录失败: %w", err)
+	}
+
+	// 遍历源目录
+	return filepath.Walk(srcDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return fmt.Errorf("访问路径失败 %s: %w", path, err)
+		}
+
+		// 跳过源目录本身
+		if path == srcDir {
+			return nil
+		}
+
+		// 如果不是递归模式且当前是目录，则跳过
+		if info.IsDir() && !recursive {
+			return filepath.SkipDir
+		}
+
+		// 计算目标路径
+		var destPath string
+		if flatten {
+			// 平放到目标目录，使用原文件名
+			destPath = filepath.Join(destDir, info.Name())
+		} else {
+			// 保持相对目录结构
+			relPath, err := filepath.Rel(srcDir, path)
+			if err != nil {
+				return fmt.Errorf("计算相对路径失败: %w", err)
+			}
+			destPath = filepath.Join(destDir, relPath)
+		}
+
+		// 如果是目录，创建对应的目标目录
+		if info.IsDir() {
+			if err := os.MkdirAll(destPath, info.Mode()); err != nil {
+				return fmt.Errorf("创建目录失败 %s: %w", destPath, err)
+			}
+			return nil
+		}
+
+		// 如果目标文件已存在，先删除
+		if _, err := os.Stat(destPath); err == nil {
+			if err := os.Remove(destPath); err != nil {
+				return fmt.Errorf("删除已存在文件失败 %s: %w", destPath, err)
+			}
+		}
+
+		// 确保目标文件的父目录存在
+		if err := os.MkdirAll(filepath.Dir(destPath), 0755); err != nil {
+			return fmt.Errorf("创建父目录失败 %s: %w", filepath.Dir(destPath), err)
+		}
+
+		// 移动文件
+		if err := os.Rename(path, destPath); err != nil {
+			return fmt.Errorf("移动文件失败 %s -> %s: %w", path, destPath, err)
+		}
+
+		fmt.Printf("已移动: %s -> %s\n", path, destPath)
+		return nil
+	})
+}
+
+// RemoveExtension 去除文件路径中的后缀名
+// 例如: /a/b/c.txt -> /a/b/c; file.tar.gz -> file.tar
+func RemoveExtension(path string) string {
+	// 获取文件名（不含目录）
+	filename := filepath.Base(path)
+	
+	// 获取文件后缀
+	ext := filepath.Ext(filename)
+	
+	// 如果没有后缀，直接返回原路径
+	if ext == "" {
+		return path
+	}
+	
+	// 去除文件名中的后缀
+	filenameWithoutExt := filename[:len(filename)-len(ext)]
+	
+	// 重组路径
+	return filepath.Join(filepath.Dir(path), filenameWithoutExt)
 }

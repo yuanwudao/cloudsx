@@ -34,14 +34,14 @@ func Init(db *gorm.DB) error {
 		return err
 	}
 	
-	if err := initWebDir(reader); err != nil {
-		return err
-	}
-	
 	if err := initUser(reader,db); err != nil {
 		return err
 	}
 
+	if err := initWebDir(reader); err != nil {
+		return err
+	}
+	
 	return nil
 }
 
@@ -84,13 +84,15 @@ func initDataDir(reader *bufio.Reader) error {
 
 	data := strings.TrimSpace(dataInput)
 	if data == "" {
-		currentDir, err := os.Getwd()
+		currentDir, err := os.Executable()
         if err != nil {
             return fmt.Errorf("获取当前目录失败: %v", err)
         }
 		
 		data = filepath.Dir(currentDir)
 	}
+
+	data = filepath.Join(data, "data")
 
 	if _, err := os.Stat(data); os.IsNotExist(err) {
         if err := os.MkdirAll(data, 0755); err != nil {

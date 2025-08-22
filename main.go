@@ -4,7 +4,6 @@ import (
     "os"
     "strings"
 	"time"
-	"runtime"
 
     "github.com/gin-gonic/gin"
     "github.com/glebarez/sqlite"
@@ -30,32 +29,13 @@ func main() {
     if err := models.Migrate(db); err != nil {
         utils.PrintRed("模型迁移失败: %v", err)
     }
-	
-	if len(os.Args) > 1 {
-        cmd := strings.ToLower(os.Args[1])
-		
-		if cmd == "-d" {
-			if runtime.GOOS == "windows" {
-				utils.PrintRed("windows系统不支持后台运行")
-			}else{
-				if err := commands.SetupLogger(true); err != nil {
-					utils.PrintRed("日志配置失败: %v", err)
-					return
-				}
-				
-				if err := commands.RunInBackground(); err != nil {
-					utils.PrintRed("无法进入后台运行: %v", err)
-				}
-			}
-		}
 
-		err := commands.HandleCommand(cmd, db)
+	if config.Get().Web == "" {
+		err := commands.Init(db)
 		if err != nil {
 			utils.PrintRed(err.Error())
 		}
-		
-		return
-    }
+	}
 	
     if config.Get().LogLevel == "release" {
         gin.SetMode(gin.ReleaseMode)
@@ -89,7 +69,22 @@ func main() {
 	routers.InitRoutes(engine,db)
 
     port := config.Get().Port
-    utils.PrintWhite("服务器启动在端口 %s", port)
+    utils.PrintWhite("服务器启动在端口 %s \n", port)
+
+	internal, err := utils.GetInternalIP()
+	if err != nil {
+		utils.PrintRed("获取内网ip失败: %v", err)
+	}
+
+
+	internet, err := utils.GetExternalIP()
+	if err != nil {
+		utils.PrintRed("获取外网ip失败: %v", err)
+	}
+
+    utils.PrintYellow("面板地址(外网)：http://%s:%s/%s \n", internet, port, config.Get().Web)
+    utils.PrintYellow("面板地址(内网)：http://%s:%s/%s \n", internal, port, config.Get().Web)
+    utils.PrintYellow("面板地址(本机)：http://127.0.0.1:%s/%s \n", port, config.Get().Web)
     
     if err := engine.Run(":" + port); err != nil {
         utils.PrintRed("启动服务器失败: %v", err)

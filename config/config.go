@@ -35,7 +35,7 @@ func LoadConfig() error {
                 "database":   "cloudsx.db",
                 "jwt_secret": "",
                 "log_level":  "debug",
-                "version":    "1.0.0",
+                "version":    "0.14.0",
                 "salt":    	  "",
                 "data":    	  "",
                 "web":    	  "",

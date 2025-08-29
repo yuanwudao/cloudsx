@@ -25,10 +25,10 @@ sha256sum cloudsx0.2.1.tar.gz
 
 # 归档
 ```
-tar -zcvf cloudsx0.14.0.tar.gz cloudsx0.14.0
+tar -zcvf cloudsx0.14.2.tar.gz cloudsx0.14.2
 ```
 
 # 启动命令
 ```
-wget https://img.wqitong.com/public/cloudsx/setup/cloudsx0.14.0.tar.gz && tar -zxvf cloudsx0.14.0.tar.gz && chmod -R 755 cloudsx0.14.0 && cd cloudsx0.14.0 && ./cloudsx
+wget https://img.wqitong.com/public/cloudsx/setup/cloudsx0.14.2.tar.gz && tar -zxvf cloudsx0.14.2.tar.gz && chmod -R 755 cloudsx0.14.2 && cd cloudsx0.14.2 && ./cloudsx
 ```

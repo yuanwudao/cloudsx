@@ -201,12 +201,16 @@ func (fc *FtpController) Authenticate(c *gin.Context) {
 func (fc *FtpController) DetectFTPServer(c *gin.Context) {
 	result, err := models.DetectFTPServer()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "检测失败: " + err.Error()})
+		c.JSON(http.StatusOK, gin.H{
+			"available": false,
+			"server":    "",
+		})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"server": result,
+		"available": true,
+		"server":    result,
 	})
 }
 

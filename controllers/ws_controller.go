@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
 
 	"github.com/creack/pty"
@@ -33,6 +34,14 @@ func NewWSController() *WSController {
 }
 
 type WSController struct{}
+
+func (c *WSController) Status(ctx *gin.Context) {
+	available := runtime.GOOS == "linux"
+	ctx.JSON(http.StatusOK, gin.H{
+		"available": available,
+		"os":        runtime.GOOS,
+	})
+}
 
 func (c *WSController) HandleTerminalWS(ctx *gin.Context) {
 	wsConn, err := upgrader.Upgrade(ctx.Writer, ctx.Request, nil)

@@ -2,5 +2,9 @@ data
 /cloudsx.db
 /config.json
 web
+frontend/node_modules
+frontend/dist
 /cloudsx
+cloudsx.exe
 output
+.claude

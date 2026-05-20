@@ -286,7 +286,7 @@ func formatNginxConfigItem(webConfig WebConfig) (server, ssl utils.ConfigItem) {
 		case "script":
 			serverBlock.Block = append(serverBlock.Block, wellKnownRuleScriptBlock)
 		case "proxy":
-			serverBlock.Block = append(serverBlock.Block, )
+			// proxy well-known rule: 透传，不额外添加规则块
 		case "cache":
 			serverBlock.Block = append(serverBlock.Block, wellKnownRuleProxyBlock)
 		case "drop":
@@ -421,7 +421,7 @@ func formatNginxConfigItem(webConfig WebConfig) (server, ssl utils.ConfigItem) {
 		case "script":
 			sslBlock.Block = append(sslBlock.Block, wellKnownRuleScriptBlock)
 		case "proxy":
-			sslBlock.Block = append(sslBlock.Block, )
+			// proxy well-known rule: 透传，不额外添加规则块
 		case "cache":
 			sslBlock.Block = append(sslBlock.Block, wellKnownRuleProxyBlock)
 		case "drop":
@@ -471,9 +471,9 @@ func (fc *WebController) ListWebs(c *gin.Context) {
     }
 
 	webType := "nginx"
-	configDir, _, err := utils.CheckNginxInstallation()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	available, configDir, _ := utils.IsNginxAvailable()
+	if !available {
+		c.JSON(http.StatusOK, gin.H{"total": 0, "list": []interface{}{}})
 		return
 	}
 
@@ -556,15 +556,15 @@ func (fc *WebController) AddWeb(c *gin.Context) {
 	}
 
 	configDir := ""
+		var available bool
 	
 	if webConfig.Type == "nginx" {
-		var err error
-		configDir, _, err = utils.CheckNginxInstallation()
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		available, configDir, _ = utils.IsNginxAvailable()
+		if !available {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Nginx 未安装"})
 			return
 		}
-	}
+		}
 
 	if configDir == "" {
 		cfg := config.Get()
@@ -615,155 +615,22 @@ func (fc *WebController) AddWeb(c *gin.Context) {
 
 // DeleteWeb 删除一个网站
 func (fc *WebController) DeleteWeb(c *gin.Context) {
-	// domain := c.Param("name")
-	
-
-	/*
-
-	// 获取Nginx配置目录
-	configDir, _, err := utils.CheckNginxInstallation()
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"code": 500,
-			"msg":  "获取Nginx配置目录失败: " + err.Error(),
-		})
+	available, _, _ := utils.IsNginxAvailable()
+	if !available {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Nginx 未安装"})
 		return
 	}
-
-	// 配置文件路径
-	configFile := filepath.Join(configDir, domain+".conf")
-
-	// 检查文件是否存在
-	if _, err := os.Stat(configFile); os.IsNotExist(err) {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"code": 400,
-			"msg":  "网站配置不存在",
-		})
-		return
-	}
-
-	// 删除配置文件
-	if err := os.Remove(configFile); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"code": 500,
-			"msg":  "删除配置文件失败: " + err.Error(),
-		})
-		return
-	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"code": 200,
-		"msg":  "网站配置删除成功",
-		"data": gin.H{"domain": domain},
-	})
-	*/
+	c.JSON(http.StatusOK, gin.H{"msg": "功能开发中"})
 }
 
 // UpdateWeb 更新一个网站
 func (fc *WebController) UpdateWeb(c *gin.Context) {
-	
-	
-
-	/*
-	domain := ctx.Param("domain")
-	if domain == "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"code": 400,
-			"msg":  "域名参数不能为空",
-		})
+	available, _, _ := utils.IsNginxAvailable()
+	if !available {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Nginx 未安装"})
 		return
 	}
-
-	var webConfig WebConfig
-	if err := ctx.ShouldBindJSON(&webConfig); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{
-			"code": 400,
-			"msg":  "参数验证失败: " + err.Error(),
-		})
-		return
-	}
-
-	// 获取Nginx配置目录
-	configDir, _, err := utils.CheckNginxInstallation()
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"code": 500,
-			"msg":  "获取Nginx配置目录失败: " + err.Error(),
-		})
-		return
-	}
-
-	// 配置文件路径
-	configFile := filepath.Join(configDir, domain+".conf")
-
-	// 加载现有配置
-	manager, err := utils.NewNginxConfigManager(configFile)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{
-			"code": 500,
-			"msg":  "加载配置文件失败: " + err.Error(),
-		})
-		return
-	}
-
-	// 构建新的server配置块
-	newServerBlock := utils.ConfigItem{
-		Directive: "server",
-		Args:      []string{},
-		Block: []utils.ConfigItem{
-			{Directive: "listen", Args: []string{webConfig.ListenPort}},
-			{Directive: "server_name", Args: append(webConfig.ServerName, webConfig.Domain)},
-			{Directive: "root", Args: []string{webConfig.RootDir}},
-			{Directive: "index", Args: []string{"index.html", "index.htm", "index.php"}},
-		},
-	}
-
-	// 删除旧的server配置块
-	manager.RemoveConfigItem("server", []string{})
-
-	// 添加新的server配置块
-	manager.AddConfigItem(newServerBlock)
-
-	// 如果域名变更，需要重命名配置文件
-	if webConfig.Domain != "" && webConfig.Domain != domain {
-		newConfigFile := filepath.Join(configDir, webConfig.Domain+".conf")
-		// 保存到旧文件
-		if err := manager.SaveConfig(); err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{
-				"code": 500,
-				"msg":  "保存配置失败: " + err.Error(),
-			})
-			return
-		}
-		// 重命名文件
-		if err := os.Rename(configFile, newConfigFile); err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{
-				"code": 500,
-				"msg":  "重命名配置文件失败: " + err.Error(),
-			})
-			return
-		}
-		configFile = newConfigFile
-	} else {
-		// 保存配置
-		if err := manager.SaveConfig(); err != nil {
-			ctx.JSON(http.StatusInternalServerError, gin.H{
-				"code": 500,
-				"msg":  "保存配置失败: " + err.Error(),
-			})
-			return
-		}
-	}
-
-	ctx.JSON(http.StatusOK, gin.H{
-		"code": 200,
-		"msg":  "网站配置更新成功",
-		"data": gin.H{
-			"domain":    webConfig.Domain,
-			"configFile": configFile,
-		},
-	})
-	*/
+	c.JSON(http.StatusOK, gin.H{"msg": "功能开发中"})
 }
 
 // WebInfo 获取网站信息
@@ -832,14 +699,10 @@ func (fc *WebController) WebInfo(c *gin.Context) {
 
 // 获取nginx的安装状态
 func (fc *WebController) NginxStatus(c *gin.Context) {
-	configDir, isDocker, err := utils.CheckNginxInstallation()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
+	available, configDir, isDocker := utils.IsNginxAvailable()
 	c.JSON(http.StatusOK, gin.H{
-		"config": configDir,
-		"isDocker": isDocker,
+		"available": available,
+		"config":    configDir,
+		"isDocker":  isDocker,
 	})
 }

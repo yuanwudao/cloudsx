@@ -252,6 +252,7 @@ func (dc *DBCredential) TestConnection() (bool, error) {
     if err != nil {
         return false, fmt.Errorf("获取 SQL 数据库对象失败: %v", err)
     }
+    defer sqlDB.Close()
     
     // 设置连接超时
     ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

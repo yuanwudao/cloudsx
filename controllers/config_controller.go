@@ -3,8 +3,9 @@ package controllers
 import (
 	"net/http"
 	"fmt"
-	"syscall"
 	"os"
+	"os/exec"
+	"runtime"
 
 	"github.com/gin-gonic/gin"
 
@@ -180,13 +181,34 @@ func (uc *ConfigController) GetSystemInfo(c *gin.Context) {
 }
 
 func restartApp() {
-    exePath, err := os.Executable()
-    if err != nil {
-        fmt.Printf("获取当前可执行文件路径失败：%v\n", err)
-        return
-    }
+	exePath, err := os.Executable()
+	if err != nil {
+		fmt.Printf("获取当前可执行文件路径失败：%v\n", err)
+		return
+	}
 
-    if err := syscall.Exec(exePath, os.Args, os.Environ()); err != nil {
-        fmt.Printf("重启应用程序失败：%v\n", err)
-    }
+	cmd := exec.Command(exePath, os.Args[1:]...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+	cmd.Env = os.Environ()
+
+	if err := cmd.Start(); err != nil {
+		fmt.Printf("重启应用程序失败：%v\n", err)
+		return
+	}
+
+	if runtime.GOOS == "windows" {
+		os.Exit(0)
+	}
+	// Unix: 父进程退出后子进程继续运行
+	os.Exit(0)
+}
+
+// GetCapabilities 获取系统可用功能
+func (uc *ConfigController) GetCapabilities(c *gin.Context) {
+	nginxAvailable, _, _ := utils.IsNginxAvailable()
+	c.JSON(http.StatusOK, gin.H{
+		"nginx": nginxAvailable,
+	})
 }

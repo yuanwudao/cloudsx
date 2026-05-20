@@ -303,6 +303,46 @@ func (d *DockerHelper) BuildImage(contextDir, tag string) error {
 	return nil
 }
 
+// ExportContainer 将容器文件系统导出为 tar 文件
+func (d *DockerHelper) ExportContainer(containerID string, outputPath string) error {
+	outFile, err := os.Create(outputPath)
+	if err != nil {
+		return fmt.Errorf("创建输出文件失败: %w", err)
+	}
+	defer outFile.Close()
+
+	content, err := d.client.ContainerExport(d.ctx, containerID)
+	if err != nil {
+		return fmt.Errorf("导出容器失败: %w", err)
+	}
+	defer content.Close()
+
+	_, err = io.Copy(outFile, content)
+	if err != nil {
+		return fmt.Errorf("写入文件失败: %w", err)
+	}
+
+	return nil
+}
+
+// LoadImage 从 docker save 导出的 tar 文件加载镜像
+func (d *DockerHelper) LoadImage(tarPath string) error {
+	tarFile, err := os.Open(tarPath)
+	if err != nil {
+		return fmt.Errorf("打开 tar 文件失败: %w", err)
+	}
+	defer tarFile.Close()
+
+	resp, err := d.client.ImageLoad(d.ctx, tarFile, false)
+	if err != nil {
+		return fmt.Errorf("加载镜像失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	_, err = io.Copy(io.Discard, resp.Body)
+	return err
+}
+
 // ------------------------------ 网络操作 ------------------------------
 
 // NetworkInfo 网络信息结构体

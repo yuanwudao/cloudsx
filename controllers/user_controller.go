@@ -3,6 +3,7 @@ package controllers
 import (
     "net/http"
     "strconv"
+    "strings"
 
     "github.com/gin-gonic/gin"
     "gorm.io/gorm"
@@ -166,11 +167,19 @@ func (uc *UserController) LogoutUser(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
 	if authHeader == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "未提供认证 Token"})
-		c.Abort() // 终止后续处理
+		c.Abort()
 		return
 	}
 
-	if err := models.LogoutUser(authHeader); err != nil {
+	parts := strings.SplitN(authHeader, " ", 2)
+	if !(len(parts) == 2 && parts[0] == "Bearer") {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Token 格式错误"})
+		c.Abort()
+		return
+	}
+	tokenString := parts[1]
+
+	if err := models.LogoutUser(tokenString); err != nil {
         c.JSON(http.StatusInternalServerError, gin.H{"error": "退出登录失败: " + err.Error()})
         return
     }

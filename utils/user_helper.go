@@ -2,7 +2,9 @@ package utils
 
 import (
 	"bufio"
+	"crypto/rand"
 	"fmt"
+	"math/big"
 	"os"
 	"os/exec"
 	"runtime"
@@ -219,11 +221,15 @@ func createUserWindows(username, fullName string) error {
 
 // 内部函数：生成随机密码
 func generateRandomPassword() string {
-	// 生成一个简单的随机密码
 	const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()"
 	result := make([]byte, 16)
 	for i := range result {
-		result[i] = chars[i%len(chars)] // 简单的循环，实际应用中应使用更安全的随机数生成器
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(chars))))
+		if err != nil {
+			result[i] = chars[i%len(chars)]
+			continue
+		}
+		result[i] = chars[n.Int64()]
 	}
 	return string(result)
 }

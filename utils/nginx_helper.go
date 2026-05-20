@@ -4,10 +4,33 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"strings"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 )
+
+var (
+	nginxCheckOnce   sync.Once
+	nginxAvailable   bool
+	nginxConfigDir   string
+	nginxIsDocker    bool
+)
+
+// IsNginxAvailable 检测 nginx 是否可用（结果缓存）
+func IsNginxAvailable() (bool, string, bool) {
+	nginxCheckOnce.Do(func() {
+		dir, isDocker, err := CheckNginxInstallation()
+		if err != nil {
+			nginxAvailable = false
+			return
+		}
+		nginxAvailable = true
+		nginxConfigDir = dir
+		nginxIsDocker = isDocker
+	})
+	return nginxAvailable, nginxConfigDir, nginxIsDocker
+}
 
 // ConfigItem 表示 Nginx 配置项
 type ConfigItem struct {

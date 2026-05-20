@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"crypto/md5"
 	"fmt"
+	"sync"
 
     "gorm.io/gorm"
 	"github.com/dgrijalva/jwt-go"
@@ -177,22 +178,22 @@ func LoginUserByAccount(tx *gorm.DB, name, password string) (*LoginResponse, err
 // LogoutUser 用户退出登录
 // 注意：JWT是无状态的，服务端无法主动使令牌失效
 // 这里实现一个简单的黑名单机制，实际项目可能需要使用Redis等存储
-var tokenBlacklist = make(map[string]bool)
+var tokenBlacklist sync.Map
 
 func LogoutUser(tokenString string) error {
 	if tokenString == "" {
 		return errors.New("无效的token")
 	}
-	
+
 	// 将token添加到黑名单
-	tokenBlacklist[tokenString] = true
+	tokenBlacklist.Store(tokenString, true)
 	return nil
 }
 
 // VerifyToken 验证JWT有效性
 func VerifyToken(tokenString string) (*JwtCustomClaims, error) {
 	// 检查黑名单
-	if tokenBlacklist[tokenString] {
+	if _, blacklisted := tokenBlacklist.Load(tokenString); blacklisted {
 		return nil, errors.New("已登出的token")
 	}
 

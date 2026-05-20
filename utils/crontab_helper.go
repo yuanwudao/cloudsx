@@ -2,13 +2,12 @@ package utils
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
-	"syscall"
-	"encoding/json"
 )
 
 // Task 表示一个定时任务
@@ -232,12 +231,9 @@ func (cm *CronManager) readCrontab() (string, error) {
 	
 	err := cmd.Run()
 	if err != nil {
-		// 如果crontab为空，crontab -l会返回错误
 		if exitError, ok := err.(*exec.ExitError); ok {
-			if status, ok := exitError.Sys().(syscall.WaitStatus); ok {
-				if status.ExitStatus() == 1 && strings.Contains(stderr.String(), "no crontab for") {
-					return "", nil
-				}
+			if exitError.ExitCode() == 1 && strings.Contains(stderr.String(), "no crontab for") {
+				return "", nil
 			}
 		}
 		return "", fmt.Errorf("读取crontab失败: %v, %s", err, stderr.String())

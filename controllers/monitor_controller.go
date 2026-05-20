@@ -5,39 +5,39 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 
 	"github.com/nabin13862715183/cloudsx/models"
 )
 
+var localLocation = time.Local
+
 // MonitorController 资源监控控制器
 type MonitorController struct {
-    db *gorm.DB
+	monitorModel *models.MonitorModel
 }
 
 // NewMonitorController 创建资源监控控制器实例
-func NewMonitorController(db *gorm.DB) *MonitorController {
-    return &MonitorController{db: db}
+func NewMonitorController(monitorModel *models.MonitorModel) *MonitorController {
+	return &MonitorController{monitorModel: monitorModel}
 }
 
 // GetCurrentMonitor 获取当前时间段内的监控数据
 func (uc *MonitorController) GetCurrentMonitor(c *gin.Context) {
 	now := time.Now()
-    start := now.Add(-15 * time.Second) // 15秒前
-    end := now
-	monitorModel := models.NewMonitorModel(uc.db)
-    result, err := monitorModel.Query(start, end)
-    if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "获取监控数据失败"})
-        return
-    }
+	start := now.Add(-15 * time.Second)
+	end := now
+	result, err := uc.monitorModel.Query(start, end)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取监控数据失败"})
+		return
+	}
 
 	if len(result) == 0 {
-        c.JSON(http.StatusOK, gin.H{})
-        return
-    }
+		c.JSON(http.StatusOK, gin.H{})
+		return
+	}
 
-    c.JSON(http.StatusOK, result[0])
+	c.JSON(http.StatusOK, result[0])
 }
 
 // GetTimeMonitor 获取指定时间段内的监控数据
@@ -46,35 +46,34 @@ func (uc *MonitorController) GetTimeMonitor(c *gin.Context) {
 	end := c.Query("end_time")
 
 	var startTime time.Time
-    if start == "" {
-        startTime = time.Now().Add(-24 * time.Hour)
-    } else {
-        parsedStartTime, err := time.Parse("2006-01-02 15:04:05", start)
-        if err != nil {
-            c.JSON(http.StatusBadRequest, gin.H{"error": "start_time格式错误，应为2006-01-02 15:04:05"})
-            return
-        }
-        startTime = parsedStartTime
-    }
+	if start == "" {
+		startTime = time.Now().Add(-24 * time.Hour)
+	} else {
+		parsedStartTime, err := time.ParseInLocation("2006-01-02 15:04:05", start, localLocation)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "start_time格式错误，应为2006-01-02 15:04:05"})
+			return
+		}
+		startTime = parsedStartTime
+	}
 
 	var endTime time.Time
-    if end == "" {
-        endTime = time.Now() // 默认当前时间
-    } else {
-        parsedEndTime, err := time.Parse("2006-01-02 15:04:05", end)
-        if err != nil {
-            c.JSON(http.StatusBadRequest, gin.H{"error": "end_time格式错误，应为2006-01-02 15:04:05"})
-            return
-        }
-        endTime = parsedEndTime
-    }
-	
-	monitorModel := models.NewMonitorModel(uc.db)
-    result, err := monitorModel.Query(startTime, endTime)
-    if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "获取监控数据失败: " + err.Error()})
-        return
-    }
+	if end == "" {
+		endTime = time.Now()
+	} else {
+		parsedEndTime, err := time.ParseInLocation("2006-01-02 15:04:05", end, localLocation)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "end_time格式错误，应为2006-01-02 15:04:05"})
+			return
+		}
+		endTime = parsedEndTime
+	}
 
-    c.JSON(http.StatusOK, result)
+	result, err := uc.monitorModel.Query(startTime, endTime)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取监控数据失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, result)
 }

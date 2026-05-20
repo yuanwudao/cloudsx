@@ -2,6 +2,7 @@ package controllers
 
 import (
     "net/http"
+    "runtime"
 
     "github.com/gin-gonic/gin"
 
@@ -14,6 +15,15 @@ type SecurityController struct {}
 // NewSecurityController 创建安全组控制器实例
 func NewSecurityController() *SecurityController {
     return &SecurityController{}
+}
+
+// Status 检测安全组是否可用
+func (fc *SecurityController) Status(c *gin.Context) {
+	available := runtime.GOOS == "linux"
+	c.JSON(http.StatusOK, gin.H{
+		"available": available,
+		"os":        runtime.GOOS,
+	})
 }
 
 // AddRuleRequest 添加规则的请求体结构

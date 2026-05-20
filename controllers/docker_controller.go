@@ -762,6 +762,82 @@ func (uc *DockerController) ImportImage(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{})
 }
 
+// ExportContainer 将容器文件系统导出为tar文件
+func (uc *DockerController) ExportContainer(c *gin.Context) {
+	helper, err := utils.NewDockerHelper()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("初始化Docker客户端失败: %v", err)})
+		return
+	}
+	defer helper.Close()
+
+	var req struct {
+		ID   string `json:"id" binding:"required"`
+		Name string `json:"name"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	cfg := config.Get()
+	if cfg == nil || cfg.Data == "" {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "配置未加载或数据目录字段为空"})
+		return
+	}
+
+	containerDir := filepath.Join(cfg.Data, "containers")
+	filename := req.Name
+	if filename == "" {
+		filename = req.ID
+	}
+	filename = strings.ReplaceAll(filename, "/", "_") + ".tar"
+	containerPath := filepath.Join(containerDir, filename)
+
+	if _, err := os.Stat(containerDir); os.IsNotExist(err) {
+		if err := os.MkdirAll(containerDir, 0755); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "创建容器导出目录失败: " + err.Error()})
+			return
+		}
+	}
+
+	err = helper.ExportContainer(req.ID, containerPath)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"path": containerPath})
+}
+
+// LoadImage 从docker save导出的tar文件加载镜像
+func (uc *DockerController) LoadImage(c *gin.Context) {
+	helper, err := utils.NewDockerHelper()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("初始化Docker客户端失败: %v", err)})
+		return
+	}
+	defer helper.Close()
+
+	var req struct {
+		Path string `json:"path" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	err = helper.LoadImage(req.Path)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{})
+}
+
 // GetConfig 获取Docker的配置信息
 func (uc *DockerController) GetConfig(c *gin.Context) {
 	helper, err := utils.NewDockerHelper()

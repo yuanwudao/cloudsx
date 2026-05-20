@@ -12,15 +12,15 @@ import (
 )
 
 // InitRoutes 统一初始化所有路由
-func InitRoutes(engine *gin.Engine, db *gorm.DB) {
+func InitRoutes(engine *gin.Engine, db *gorm.DB, monitorModel *models.MonitorModel) {
 	engine.Use(corsMiddleware())
 	userCtrl := controllers.NewUserController(db)
 	logCtrl := controllers.NewLogController(db)
-	monitorCtrl := controllers.NewMonitorController(db)
+	monitorCtrl := controllers.NewMonitorController(monitorModel)
 	dbCtrl := controllers.NewDatabaseController(db)
 	fileCtrl := controllers.NewFileController()
 	dockerCtrl := controllers.NewDockerController()
-	shopCtrl := controllers.NewShopController()
+	pluginCtrl := controllers.NewPluginController()
 	accountCtrl := controllers.NewAccountController()
 	configCtrl := controllers.NewConfigController()
 	ftpCtrl := controllers.NewFtpController(db)
@@ -37,7 +37,7 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB) {
 		SetupDatabaseRouter(apiGroup, dbCtrl)
 		SetupFileRouter(apiGroup, fileCtrl)
 		SetupDockerRouter(apiGroup, dockerCtrl)
-		SetupShopRouter(apiGroup, shopCtrl)
+		SetupPluginRouter(apiGroup, pluginCtrl)
 		SetupAccountRouter(apiGroup, accountCtrl)
 		SetupConfigRouter(apiGroup, configCtrl)
 		SetupFtpRouter(apiGroup, ftpCtrl)
@@ -66,22 +66,30 @@ func corsMiddleware() gin.HandlerFunc {
 }   
 
 // JWT 认证中间件：验证请求中的 Token 是否有效
+// 支持 Header Authorization: Bearer <token> 和 Query ?token=<token>
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		var tokenString string
+
 		authHeader := c.GetHeader("Authorization")
-		if authHeader == "" {
+		if authHeader != "" {
+			parts := strings.SplitN(authHeader, " ", 2)
+			if !(len(parts) == 2 && parts[0] == "Bearer") {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "Token 格式错误（应为 Bearer <token>）"})
+				c.Abort()
+				return
+			}
+			tokenString = parts[1]
+		} else {
+			tokenString = c.Query("token")
+			tokenString = strings.TrimPrefix(tokenString, "Bearer ")
+		}
+
+		if tokenString == "" {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "未提供认证 Token"})
 			c.Abort()
 			return
 		}
-
-		parts := strings.SplitN(authHeader, " ", 2)
-		if !(len(parts) == 2 && parts[0] == "Bearer") {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Token 格式错误（应为 Bearer <token>）"})
-			c.Abort()
-			return
-		}
-		tokenString := parts[1]
 
 		claims, err := models.VerifyToken(tokenString)
 		if err != nil {

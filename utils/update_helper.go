@@ -9,9 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	// "runtime"
+	"runtime"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/nabin13862715183/cloudsx/config"
@@ -159,20 +158,31 @@ func (u *Updater) ApplyUpdate(updateInfo *UpdateInfo) error {
 		return fmt.Errorf("移动文件失败: %v", err)
 	}
 
-	exePath := filepath.Join(currentDir, "cloudsx")
-	if err := os.Chmod(exePath, 0755); err != nil {
-		return fmt.Errorf("设置更新文件权限失败: %v", err)
+	exeName := "cloudsx"
+	if runtime.GOOS == "windows" {
+		exeName = "cloudsx.exe"
 	}
-	fmt.Println("新版本号： %s\n",updateInfo.Version)
+	exePath := filepath.Join(currentDir, exeName)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(exePath, 0755); err != nil {
+			return fmt.Errorf("设置更新文件权限失败: %v", err)
+		}
+	}
+	fmt.Printf("新版本号： %s\n", updateInfo.Version)
 	if err := config.SetConfigValue("version", updateInfo.Version, true); err != nil {
 		return fmt.Errorf("设置新版本号失败: %v", err)
 	}
 
 	fmt.Println("更新成功，重启应用程序...")
-	if err := syscall.Exec(exePath, os.Args, os.Environ()); err != nil {
+	cmd := exec.Command(exePath, os.Args[1:]...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+	cmd.Env = os.Environ()
+	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("重启应用程序失败: %v", err)
 	}
-	
+	os.Exit(0)
 	return nil
 }
 
@@ -216,11 +226,16 @@ func (u *Updater) applyUpdateUnix(updatePath, exePath string) error {
 
 	// 启动新进程
 	fmt.Println("更新成功，重启应用程序...")
-	if err := syscall.Exec(exePath, os.Args, os.Environ()); err != nil {
+	cmd := exec.Command(exePath, os.Args[1:]...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+	cmd.Env = os.Environ()
+	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("重启应用程序失败: %v", err)
 	}
-
-	return nil // 不会执行到这里
+	os.Exit(0)
+	return nil
 }
 
 // applyUpdateWindows 在Windows上应用更新

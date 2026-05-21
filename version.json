@@ -1,4 +1,10 @@
 {
-    "version": "0.14.2",
-    "url": "https://img.wqitong.com/public/cloudsx/setup/cloudsx0.14.2.tar.gz"
+    "version": "0.15.7",
+    "changelog": "防火墙检测优先级修复（优先检测活跃服务）、停止防火墙支持多后端、移除iptables插件",
+    "platforms": {
+        "linux-amd64": {
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.7-linux-amd64.tar.gz",
+            "hash": "ce73c8c45c8286bb5c822c914b5e101e3e19570b1fe35614c8df7cabee63416a"
+        }
+    }
 }

@@ -10,41 +10,10 @@ import (
 	"github.com/coreos/go-iptables/iptables"
 )
 
-// 类型定义保持不变
-type Protocol string
-const (
-	TCP  Protocol = "tcp"
-	UDP  Protocol = "udp"
-	ICMP Protocol = "icmp"
-	ALL  Protocol = "all"
-)
-
-type Direction string
-const (
-	Inbound  Direction = "inbound"
-	Outbound Direction = "outbound"
-)
-
-type Policy string
-const (
-	Accept Policy = "accept"
-	Drop   Policy = "drop"
-)
-
-type Rule struct {
-	Direction Direction
-	Protocol  Protocol
-	Port      int
-	SourceIP  string
-	DestIP    string
-	Policy    Policy
-	Comment   string
-}
-
 type IPTablesSecurityGroup struct {
 	ipt     *iptables.IPTables
 	version iptables.Protocol
-	table   string // 表名，默认为filter
+	table   string
 }
 
 func NewIPTablesSecurityGroup(version string) (*IPTablesSecurityGroup, error) {
@@ -69,6 +38,8 @@ func NewIPTablesSecurityGroup(version string) (*IPTablesSecurityGroup, error) {
 	}, nil
 }
 
+func (sg *IPTablesSecurityGroup) Name() string { return "iptables" }
+
 func (sg *IPTablesSecurityGroup) getChainByDirection(direction Direction) string {
 	switch direction {
 	case Inbound:
@@ -80,7 +51,6 @@ func (sg *IPTablesSecurityGroup) getChainByDirection(direction Direction) string
 	}
 }
 
-// AddRule 添加规则（参数传递正确）
 func (sg *IPTablesSecurityGroup) AddRule(rule Rule) error {
 	chain := sg.getChainByDirection(rule.Direction)
 	target := strings.ToUpper(string(rule.Policy))
@@ -113,7 +83,6 @@ func (sg *IPTablesSecurityGroup) AddRule(rule Rule) error {
 	return nil
 }
 
-// DeleteRule 删除规则（参数传递正确）
 func (sg *IPTablesSecurityGroup) DeleteRule(rule Rule) error {
 	chain := sg.getChainByDirection(rule.Direction)
 	target := strings.ToUpper(string(rule.Policy))
@@ -146,7 +115,6 @@ func (sg *IPTablesSecurityGroup) DeleteRule(rule Rule) error {
 	return nil
 }
 
-// ListRules 列出规则
 func (sg *IPTablesSecurityGroup) ListRules(direction Direction) ([]Rule, error) {
 	chain := sg.getChainByDirection(direction)
 	rawRules, err := sg.ipt.List(sg.table, chain)
@@ -156,7 +124,6 @@ func (sg *IPTablesSecurityGroup) ListRules(direction Direction) ([]Rule, error) 
 
 	var rules []Rule
 	for _, rawRule := range rawRules {
-		// 解析单条规则字符串为Rule结构体
 		rule, err := parseRawRule(rawRule, direction)
 		if err != nil {
 			return nil, fmt.Errorf("解析规则失败: %v, 原始规则: %s", err, rawRule)
@@ -166,24 +133,21 @@ func (sg *IPTablesSecurityGroup) ListRules(direction Direction) ([]Rule, error) 
 	return rules, nil
 }
 
-// 解析原始iptables规则字符串为Rule结构体
 func parseRawRule(rawRule string, direction Direction) (Rule, error) {
 	var rule Rule
 	rule.Direction = direction
 
-	// 分割规则为参数列表（处理空格，但保留带空格的注释）
 	tokens, err := tokenizeRule(rawRule)
 	if err != nil {
 		return rule, err
 	}
 
-	// 遍历参数解析各字段
 	for i := 0; i < len(tokens); i++ {
 		switch tokens[i] {
 		case "-p", "--protocol":
 			if i+1 < len(tokens) {
 				rule.Protocol = Protocol(tokens[i+1])
-				i++ // 跳过值
+				i++
 			}
 		case "-s", "--source":
 			if i+1 < len(tokens) {
@@ -217,18 +181,16 @@ func parseRawRule(rawRule string, direction Direction) (Rule, error) {
 		}
 	}
 
-	// 补充默认值
 	if rule.Protocol == "" {
 		rule.Protocol = ALL
 	}
 	if rule.Policy == "" {
-		rule.Policy = Drop // 默认策略，可根据实际情况调整
+		rule.Policy = Drop
 	}
 
 	return rule, nil
 }
 
-// 将规则字符串分割为令牌（处理带空格的注释）
 func tokenizeRule(rawRule string) ([]string, error) {
 	var tokens []string
 	inQuotes := false
@@ -238,14 +200,12 @@ func tokenizeRule(rawRule string) ([]string, error) {
 	for i := 0; i < len(rawRule); i++ {
 		c := rawRule[i]
 
-		// 处理引号
 		if c == '"' || c == '\'' {
 			if inQuotes && c == quoteChar {
 				inQuotes = false
 				tokens = append(tokens, currentToken)
 				currentToken = ""
 				quoteChar = 0
-				// 跳过后续空格
 				for i+1 < len(rawRule) && rawRule[i+1] == ' ' {
 					i++
 				}
@@ -253,13 +213,11 @@ func tokenizeRule(rawRule string) ([]string, error) {
 				inQuotes = true
 				quoteChar = c
 			} else {
-				// 不同引号类型，视为普通字符
 				currentToken += string(c)
 			}
 			continue
 		}
 
-		// 处理空格
 		if !inQuotes && c == ' ' {
 			if currentToken != "" {
 				tokens = append(tokens, currentToken)
@@ -271,12 +229,10 @@ func tokenizeRule(rawRule string) ([]string, error) {
 		currentToken += string(c)
 	}
 
-	// 添加最后一个令牌
 	if currentToken != "" {
 		tokens = append(tokens, currentToken)
 	}
 
-	// 过滤掉链相关的前缀（如"-A INPUT"）
 	if len(tokens) >= 2 && (tokens[0] == "-A" || tokens[0] == "--append") {
 		return tokens[2:], nil
 	}
@@ -284,7 +240,6 @@ func tokenizeRule(rawRule string) ([]string, error) {
 	return tokens, nil
 }
 
-// ClearRules 清空规则
 func (sg *IPTablesSecurityGroup) ClearRules(direction Direction) error {
 	chain := sg.getChainByDirection(direction)
 	if err := sg.ipt.ClearChain(sg.table, chain); err != nil {
@@ -293,14 +248,11 @@ func (sg *IPTablesSecurityGroup) ClearRules(direction Direction) error {
 	return nil
 }
 
-// SetDefaultPolicy 设置链的默认策略
 func (sg *IPTablesSecurityGroup) SetDefaultPolicy(direction Direction, policy Policy) error {
 	chain := sg.getChainByDirection(direction)
 	target := strings.ToUpper(string(policy))
-	// 关键修复：将SetPolicy替换为ChangePolicy
 	if err := sg.ipt.ChangePolicy(sg.table, chain, target); err != nil {
 		return fmt.Errorf("设置默认策略失败: %v", err)
 	}
 	return nil
 }
-    

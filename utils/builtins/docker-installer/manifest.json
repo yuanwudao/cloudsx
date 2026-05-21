@@ -1,0 +1,44 @@
+{
+  "id": "docker-installer",
+  "name": "Docker",
+  "version": "1.0.0",
+  "description": "一键安装、启动、停止和卸载 Docker CE 及 Docker Compose，支持 CentOS/Ubuntu/Debian 等 Linux 发行版",
+  "author": "内置插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh",
+    "config": "config.sh"
+  },
+  "config": [
+    {
+      "key": "registry_mirrors",
+      "label": "镜像加速器",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "key": "data_dir",
+      "label": "数据目录",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "key": "log_max_size",
+      "label": "日志大小限制(MB)",
+      "type": "string",
+      "default": "50"
+    },
+    {
+      "key": "log_max_file",
+      "label": "日志文件数量",
+      "type": "string",
+      "default": "3"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": []
+  }
+}

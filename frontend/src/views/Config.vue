@@ -24,20 +24,29 @@
                 <el-input v-model="config.Web" class="input" />
             </el-form-item>
             <el-form-item>
-                <el-button type="primary" @click="onSubmit">保存</el-button>
+                <el-button type="primary" @click="onSubmit" :disabled="countdown > 0">
+                    保存
+                    <span v-if="countdown > 0">({{ countdown }}s)</span>
+                </el-button>
             </el-form-item>
         </el-form>
     </el-card>
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, onUnmounted } from 'vue';
 import api from '@/utils/api.js';
 import { ElMessage,ElMessageBox } from 'element-plus';
 
 const config = ref(null);
 const version = ref('');
 const loading = ref(false);
+const countdown = ref(0);
+let countdownTimer = null;
+
+onUnmounted(() => {
+    if (countdownTimer) clearInterval(countdownTimer);
+});
 
 const getConfig = () => {
     api.get('/api/config').then(res => {
@@ -58,8 +67,16 @@ const onSubmit = () => {
             ...config.value,
             Port: config.value.Port.toString()
         }).then(res => {
-            ElMessage.success('保存成功');
-            window.location.href = window.location.protocol + '//' + window.location.host + '/' + config.value.Web;
+            ElMessage.success('保存成功，面板正在重启...');
+            countdown.value = 5;
+            if (countdownTimer) clearInterval(countdownTimer);
+            countdownTimer = setInterval(() => {
+                countdown.value--;
+                if (countdown.value <= 0) {
+                    clearInterval(countdownTimer);
+                    window.location.href = window.location.protocol + '//' + window.location.host + '/' + config.value.Web;
+                }
+            }, 1000);
         });
     });
 }
@@ -72,12 +89,21 @@ const getVersion = () => {
 
 const update = () => {
     loading.value = true;
+    ElMessage.info('正在下载更新，请稍候...');
     api.put('/api/config/update').then(res => {
-        ElMessage.success('更新成功');
-        window.location.reload();
+        ElMessage.success('更新成功，面板正在重启...');
+        countdown.value = 5;
+        if (countdownTimer) clearInterval(countdownTimer);
+        countdownTimer = setInterval(() => {
+            countdown.value--;
+            if (countdown.value <= 0) {
+                clearInterval(countdownTimer);
+                window.location.reload();
+            }
+        }, 1000);
     }).catch(() => {
         loading.value = false;
-        window.location.reload();
+        ElMessage.error('更新失败，请重试');
     })
 }
 

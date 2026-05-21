@@ -1,0 +1,45 @@
+{
+  "id": "nginx-installer",
+  "name": "Nginx",
+  "version": "1.0.0",
+  "description": "一键安装、启动、停止和卸载 Nginx，支持 CentOS/Ubuntu/Debian 等 Linux 发行版",
+  "author": "内置插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh",
+    "config": "config.sh"
+  },
+  "config": [
+    {
+      "key": "worker_processes",
+      "label": "Worker 进程数",
+      "type": "string",
+      "default": "auto"
+    },
+    {
+      "key": "worker_connections",
+      "label": "单个进程最大连接数",
+      "type": "string",
+      "default": "1024"
+    },
+    {
+      "key": "client_max_body_size",
+      "label": "最大上传大小",
+      "type": "string",
+      "default": "50m"
+    },
+    {
+      "key": "gzip",
+      "label": "Gzip 压缩",
+      "type": "select",
+      "default": "on",
+      "options": ["on", "off"]
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": []
+  }
+}

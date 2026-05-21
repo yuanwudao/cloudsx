@@ -60,6 +60,7 @@ type PluginInfo struct {
 	Author      string              `json:"author"`
 	Status      string              `json:"status"`
 	PID         int                 `json:"pid"`
+	Installed   bool                `json:"installed"`
 	Config      []PluginConfigField `json:"config"`
 	Scripts     map[string]string   `json:"scripts"`
 }
@@ -136,6 +137,16 @@ func isPIDAlive(pid int) bool {
 }
 
 func checkAliveStatus(id string) string {
+	if id == "docker-installer" {
+		CheckDockerStatus()
+		s, _ := readStatus(id)
+		return s.Status
+	}
+	if id == "nginx-installer" {
+		CheckNginxStatus()
+		s, _ := readStatus(id)
+		return s.Status
+	}
 	s, _ := readStatus(id)
 	if s.Status == "running" && s.PID > 0 && !isPIDAlive(s.PID) {
 		s.Status = "stopped"
@@ -160,20 +171,34 @@ func ListPlugins() ([]PluginInfo, error) {
 			continue
 		}
 		id := entry.Name()
+		if id == "iptables-installer" {
+			os.RemoveAll(filepath.Join(base, id))
+			continue
+		}
 		m, err := readManifest(id)
 		if err != nil {
 			continue
 		}
-		list = append(list, PluginInfo{
-			ID:          m.ID,
-			Name:        m.Name,
-			Version:     m.Version,
-			Description: m.Description,
-			Author:      m.Author,
-			Status:      checkAliveStatus(id),
-			Config:      m.Config,
-			Scripts:     m.Scripts,
-		})
+		installed := true
+		if id == "docker-installer" {
+			_, err := exec.LookPath("docker")
+			installed = err == nil
+		}
+		if id == "nginx-installer" {
+			_, err := exec.LookPath("nginx")
+			installed = err == nil
+		}
+			list = append(list, PluginInfo{
+				ID:          m.ID,
+				Name:        m.Name,
+				Version:     m.Version,
+				Description: m.Description,
+				Author:      m.Author,
+				Status:      checkAliveStatus(id),
+				Installed:   installed,
+				Config:      m.Config,
+				Scripts:     m.Scripts,
+			})
 	}
 	return list, nil
 }
@@ -355,7 +380,11 @@ func UninstallPlugin(id string) error {
 	if script, ok := m.Scripts["uninstall"]; ok {
 		_ = runScript(id, script)
 	}
-	return os.RemoveAll(pluginDir(id))
+		_ = writeStatus(id, &PluginStatus{Status: "stopped"})
+		if IsBuiltinPlugin(id) {
+			return nil
+		}
+		return os.RemoveAll(pluginDir(id))
 }
 
 func GetPluginConfig(id string) (map[string]any, error) {
@@ -381,7 +410,17 @@ func SavePluginConfig(id string, cfg map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(pluginDir(id), "config.json"), data, 0644)
+	if err := os.WriteFile(filepath.Join(pluginDir(id), "config.json"), data, 0644); err != nil {
+		return err
+	}
+	m, err := readManifest(id)
+	if err != nil {
+		return nil
+	}
+	if script, ok := m.Scripts["config"]; ok {
+		_ = runScript(id, script)
+	}
+	return nil
 }
 
 func GetPluginLogs(id, logFile string) (string, error) {

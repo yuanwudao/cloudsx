@@ -10,9 +10,9 @@ func Version() error {
 	cfg := config.Get()
 
 	if cfg == nil || cfg.Version == "" {
-		fmt.Println("配置未加载或version字段为空")
+		return fmt.Errorf("配置未加载或version字段为空")
 	}
-	
+
 	fmt.Println("当前版本：" + cfg.Version)
 
 	return nil

@@ -8,12 +8,32 @@
             :closable="false"
             show-icon
         />
+        <el-alert
+            v-if="securityAvailable && !firewallInstalled"
+            class="tips"
+            title="未检测到可用的防火墙（firewalld/ufw/iptables），安全组功能不可用。"
+            type="error"
+            :closable="false"
+            show-icon
+        />
         <el-card>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+                <div style="display:flex;align-items:center;gap:12px">
+                    <span v-if="firewallInstalled" style="font-size:14px">
+                        当前防火墙：<el-tag size="small" :type="firewallRunning ? 'success' : 'info'">{{ firewallType }}</el-tag>
+                        <span style="margin-left:8px;color:#909399">{{ firewallRunning ? '运行中' : '已停止' }}</span>
+                    </span>
+                </div>
+                <div v-if="securityAvailable && firewallInstalled" style="display:flex;gap:8px">
+                    <el-button size="small" type="success" :disabled="firewallRunning || fwLoading" :loading="fwLoading" @click="startFirewall">启动防火墙</el-button>
+                    <el-button size="small" type="danger" :disabled="!firewallRunning || fwLoading" :loading="fwLoading" @click="stopFirewall">停止防火墙</el-button>
+                </div>
+            </div>
             <el-tabs v-model="tab" type="card" @tab-change="getList">
                 <el-tab-pane label="出站规则" name="outbound"></el-tab-pane>
                 <el-tab-pane label="入站规则" name="inbound"></el-tab-pane>
             </el-tabs>
-            <el-table :data="tableData" :style="{ opacity: securityAvailable ? 1 : 0.5, pointerEvents: securityAvailable ? 'auto' : 'none' }">
+            <el-table :data="tableData" :style="{ opacity: securityAvailable && firewallRunning ? 1 : 0.5, pointerEvents: securityAvailable && firewallRunning ? 'auto' : 'none' }">
                 <el-table-column label="协议" prop="Protocol" width="180" />
                 <el-table-column label="动作" prop="Policy" width="180" />
                 <el-table-column label="端口" prop="Port" width="180" />
@@ -22,11 +42,11 @@
                 <el-table-column label="备注" prop="Comment" />
                 <el-table-column label="操作" align="right" width="180">
                     <template #header>
-                        <el-button size="small" type="primary" :disabled="!securityAvailable" @click="add">新增</el-button>
-                        <el-button size="small" type="danger" :disabled="!securityAvailable" @click="clear">清空</el-button>
+                        <el-button size="small" type="primary" :disabled="!securityAvailable || !firewallRunning" @click="add">新增</el-button>
+                        <el-button size="small" type="danger" :disabled="!securityAvailable || !firewallRunning" @click="clear">清空</el-button>
                     </template>
                     <template #default="scope">
-                        <el-button size="small" type="danger" :disabled="!securityAvailable" @click="del(scope.row)">删除</el-button>
+                        <el-button size="small" type="danger" :disabled="!securityAvailable || !firewallRunning" @click="del(scope.row)">删除</el-button>
                     </template>
                 </el-table-column>
             </el-table>
@@ -71,10 +91,14 @@
 <script setup>
 import { ref } from 'vue';
 import api from '@/utils/api.js';
-import { ElMessage,ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 
 const securityAvailable = ref(true);
 const currentOs = ref('');
+const firewallInstalled = ref(false);
+const firewallRunning = ref(false);
+const firewallType = ref('');
+const fwLoading = ref(false);
 const tab = ref('outbound');
 const tableData = ref([]);
 const dialogVisible = ref(false);
@@ -93,9 +117,44 @@ const getStatus = () => {
     api.get('/api/security/status').then(res => {
         securityAvailable.value = !!res.available;
         currentOs.value = res.os || '';
+        firewallInstalled.value = !!res.firewall_installed;
+        firewallRunning.value = !!res.firewall_running;
+        firewallType.value = res.firewall_type || '';
     }).catch(() => {
         securityAvailable.value = false;
     });
+}
+
+const startFirewall = () => {
+    fwLoading.value = true;
+    api.post('/api/security/start').then(() => {
+        ElMessage.success('防火墙已启动');
+        getStatus();
+        getList();
+    }).catch(err => {
+        ElMessage.error(err.response?.data?.error || '启动失败');
+    }).finally(() => {
+        fwLoading.value = false;
+    });
+}
+
+const stopFirewall = () => {
+    ElMessageBox.confirm('确定要停止防火墙？停止后所有规则将失效。', '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning',
+    }).then(() => {
+        fwLoading.value = true;
+        api.post('/api/security/stop').then(() => {
+            ElMessage.success('防火墙已停止');
+            getStatus();
+            getList();
+        }).catch(err => {
+            ElMessage.error(err.response?.data?.error || '停止失败');
+        }).finally(() => {
+            fwLoading.value = false;
+        });
+    }).catch(() => {});
 }
 
 const clear = () => {
@@ -104,7 +163,7 @@ const clear = () => {
         cancelButtonText: '取消',
         type: 'warning',
     }).then(() => {
-        api.delete('/api/security/clear', { direction: tab.value, version: 'ipv4' }).then(res => {
+        api.delete('/api/security/clear', { direction: tab.value, version: 'ipv4' }).then(() => {
             ElMessage.success('清除成功');
             getList();
         })
@@ -117,7 +176,7 @@ const del = row => {
         cancelButtonText: '取消',
         type: 'warning',
     }).then(() => {
-        api.delete('/api/security', { id: row.id }).then(res => {
+        api.delete('/api/security', { id: row.id }).then(() => {
             ElMessage.success('删除成功');
             getList();
         })
@@ -125,7 +184,7 @@ const del = row => {
 }
 
 const handleSubmit = () => {
-    api.post('/api/security', form.value).then(res => {
+    api.post('/api/security', form.value).then(() => {
         ElMessage.success('添加成功');
         dialogVisible.value = false;
         getList();
@@ -157,7 +216,7 @@ getList();
 </script>
 
 <style scoped>
-.tips{
+.tips {
     margin-bottom: 10px;
 }
 </style>

@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -22,6 +24,9 @@ import (
 //go:embed web
 var webFS embed.FS
 
+// BuildVersion 编译时通过 -ldflags 注入
+var BuildVersion = "dev"
+
 func main() {
 	firstRun := false
 	if _, err := os.Stat("config.json"); os.IsNotExist(err) {
@@ -32,6 +37,8 @@ func main() {
 		utils.PrintRed("加载配置失败: %v", err)
 	}
 
+	config.SetConfigValue("version", BuildVersion, false)
+
 	db, err := connectDB()
 	if err != nil {
 		utils.PrintRed("连接数据库失败: %v", err)
@@ -39,6 +46,15 @@ func main() {
 
 	if err := models.Migrate(db); err != nil {
 		utils.PrintRed("模型迁移失败: %v", err)
+	}
+
+	if err := utils.EnsureBuiltinDockerPlugin(); err != nil {
+		utils.PrintRed("注册内置插件失败: %v", err)
+	}
+	utils.CleanupOldIptablesPlugin()
+
+	if err := utils.EnsureBuiltinNginxPlugin(); err != nil {
+		utils.PrintRed("注册内置插件失败: %v", err)
 	}
 
 	if firstRun {
@@ -84,6 +100,7 @@ func main() {
 	}
 
 	port := config.Get().Port
+	killPortProcess(port)
 		monitorModel := models.NewMonitorModel()
 
 		routers.InitRoutes(engine, db, monitorModel)
@@ -114,6 +131,37 @@ func connectDB() (*gorm.DB, error) {
 	}
 
 	return db, nil
+}
+
+func killPortProcess(port string) {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	out, err := exec.Command("ss", "-tlnp").Output()
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.Contains(line, ":"+port+" ") {
+			pidStart := strings.Index(line, "pid=")
+			if pidStart == -1 {
+				continue
+			}
+			pidStr := line[pidStart+4:]
+			var pid string
+			for _, c := range pidStr {
+				if c >= '0' && c <= '9' {
+					pid += string(c)
+				} else {
+					break
+				}
+			}
+			if pid != "" {
+				exec.Command("kill", pid).Run()
+				utils.PrintYellow("已终止占用端口 %s 的进程 (PID: %s)", port, pid)
+			}
+		}
+	}
 }
 
 func startMonitorTicker(monitor *models.MonitorModel, port string) {

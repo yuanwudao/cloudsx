@@ -1,0 +1,18 @@
+{
+  "id": "iptables-installer",
+  "name": "Iptables",
+  "version": "1.0.0",
+  "description": "一键安装、启动和停止 Iptables 防火墙，安全组功能依赖此插件",
+  "author": "内置插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [],
+  "requirements": {
+    "os": ["linux"],
+    "commands": []
+  }
+}

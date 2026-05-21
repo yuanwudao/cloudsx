@@ -1,44 +1,94 @@
 package controllers
 
 import (
-    "net/http"
-    "runtime"
+	"fmt"
+	"net/http"
+	"runtime"
 
-    "github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin"
 
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
 // SecurityController 安全组控制器
-type SecurityController struct {}
+type SecurityController struct{}
 
 // NewSecurityController 创建安全组控制器实例
 func NewSecurityController() *SecurityController {
-    return &SecurityController{}
+	return &SecurityController{}
+}
+
+func (fc *SecurityController) getBackend() (utils.FirewallBackend, error) {
+	backend := utils.DetectFirewall()
+	if backend == nil {
+		return nil, fmt.Errorf("未检测到可用的防火墙（firewalld/ufw/iptables）")
+	}
+	return backend, nil
 }
 
 // Status 检测安全组是否可用
 func (fc *SecurityController) Status(c *gin.Context) {
 	available := runtime.GOOS == "linux"
+	firewallType := ""
+	firewallInstalled := false
+	firewallRunning := false
+
+	if available {
+		backend := utils.DetectFirewall()
+		if backend != nil {
+			firewallInstalled = true
+			firewallType = backend.Name()
+			firewallRunning = utils.IsFirewallRunning()
+		}
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"available": available,
-		"os":        runtime.GOOS,
+		"available":           available,
+		"os":                  runtime.GOOS,
+		"firewall_type":       firewallType,
+		"firewall_installed":  firewallInstalled,
+		"firewall_running":    firewallRunning,
 	})
+}
+
+// StartFirewall 启动防火墙
+func (fc *SecurityController) StartFirewall(c *gin.Context) {
+	if runtime.GOOS != "linux" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "仅支持 Linux 系统"})
+		return
+	}
+	if err := utils.StartFirewall(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// StopFirewall 停止防火墙
+func (fc *SecurityController) StopFirewall(c *gin.Context) {
+	if runtime.GOOS != "linux" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "仅支持 Linux 系统"})
+		return
+	}
+	if err := utils.StopFirewall(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{})
 }
 
 // AddRuleRequest 添加规则的请求体结构
 type AddRuleRequest struct {
-	Direction string `json:"direction" binding:"required,oneof=inbound outbound"` // 入站/出站
-	Protocol  string `json:"protocol" binding:"required,oneof=tcp udp icmp all"`  // 协议类型
-	Port      int    `json:"port" binding:"omitempty,min=1,max=65535"`            // 端口（可选）
-	SourceIP  string `json:"source_ip" binding:"omitempty,ip_addr|cidr"`          // 源IP（可选，支持CIDR）
-	DestIP    string `json:"dest_ip" binding:"omitempty,ip_addr|cidr"`            // 目标IP（可选）
-	Policy    string `json:"policy" binding:"required,oneof=accept drop"`         // 动作
-	Comment   string `json:"comment"`                                             // 备注（可选）
-	Version   string `json:"version" binding:"required,oneof=ipv4 ipv6"`          // ipv4/ipv6
+	Direction string `json:"direction" binding:"required,oneof=inbound outbound"`
+	Protocol  string `json:"protocol" binding:"required,oneof=tcp udp icmp all"`
+	Port      int    `json:"port" binding:"omitempty,min=1,max=65535"`
+	SourceIP  string `json:"source_ip" binding:"omitempty,ip_addr|cidr"`
+	DestIP    string `json:"dest_ip" binding:"omitempty,ip_addr|cidr"`
+	Policy    string `json:"policy" binding:"required,oneof=accept drop"`
+	Comment   string `json:"comment"`
+	Version   string `json:"version" binding:"required,oneof=ipv4 ipv6"`
 }
 
-// 转换请求体到安全组规则
 func (req *AddRuleRequest) toRule() utils.Rule {
 	return utils.Rule{
 		Direction: utils.Direction(req.Direction),
@@ -59,14 +109,14 @@ func (fc *SecurityController) AddRule(c *gin.Context) {
 		return
 	}
 
-	sgController, err := utils.NewIPTablesSecurityGroup(req.Version)
+	backend, err := fc.getBackend()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "初始化 iptables 控制器失败: " + err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	rule := req.toRule()
-	if err := sgController.AddRule(rule); err != nil {
+	if err := backend.AddRule(rule); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "添加规则失败: " + err.Error()})
 		return
 	}
@@ -82,14 +132,14 @@ func (fc *SecurityController) DeleteRule(c *gin.Context) {
 		return
 	}
 
-	sgController, err := utils.NewIPTablesSecurityGroup(req.Version)
+	backend, err := fc.getBackend()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "初始化 iptables 控制器失败: " + err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
 	rule := req.toRule()
-	if err := sgController.DeleteRule(rule); err != nil {
+	if err := backend.DeleteRule(rule); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除规则失败: " + err.Error()})
 		return
 	}
@@ -105,11 +155,6 @@ func (fc *SecurityController) ListRules(c *gin.Context) {
 		return
 	}
 
-	version := c.Query("version")
-	if version == "" {
-		version = "ipv4"
-	}
-
 	var dir utils.Direction
 	switch direction {
 	case "inbound":
@@ -121,13 +166,13 @@ func (fc *SecurityController) ListRules(c *gin.Context) {
 		return
 	}
 
-	sgController, err := utils.NewIPTablesSecurityGroup(version)
+	backend, err := fc.getBackend()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "初始化 iptables 控制器失败: " + err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	rules, err := sgController.ListRules(dir)
+	rules, err := backend.ListRules(dir)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询规则失败: " + err.Error()})
 		return
@@ -144,11 +189,6 @@ func (fc *SecurityController) ClearRules(c *gin.Context) {
 		return
 	}
 
-	version := c.Query("version")
-	if version == "" {
-		version = "ipv4"
-	}
-
 	var dir utils.Direction
 	switch direction {
 	case "inbound":
@@ -160,13 +200,13 @@ func (fc *SecurityController) ClearRules(c *gin.Context) {
 		return
 	}
 
-	sgController, err := utils.NewIPTablesSecurityGroup(version)
+	backend, err := fc.getBackend()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "初始化 iptables 控制器失败: " + err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	if err := sgController.ClearRules(dir); err != nil {
+	if err := backend.ClearRules(dir); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "清空规则失败: " + err.Error()})
 		return
 	}
@@ -179,29 +219,19 @@ func (fc *SecurityController) ClearRules(c *gin.Context) {
 
 // SetDefaultPolicy 设置链的默认策略
 func (fc *SecurityController) SetDefaultPolicy(c *gin.Context) {
-	type DefaltPolicyRequest struct {
+	type DefaultPolicyRequest struct {
 		Direction string `json:"direction" binding:"required,oneof=inbound outbound"`
 		Policy    string `json:"policy" binding:"required,oneof=accept drop"`
-		Version   string `json:"version" binding:"required,oneof=ipv4 ipv6"`
 	}
 
-	var req DefaltPolicyRequest
+	var req DefaultPolicyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的请求参数: " + err.Error()})
 		return
 	}
-	
-	if req.Direction == "" || req.Policy == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请提供方向(direction)和策略(policy)参数"})
-		return
-	}
 
-	direction := utils.Direction(req.Direction)
-	policy := utils.Policy(req.Policy)
-
-	// 验证参数
 	var dir utils.Direction
-	switch direction {
+	switch req.Direction {
 	case "inbound":
 		dir = utils.Inbound
 	case "outbound":
@@ -212,7 +242,7 @@ func (fc *SecurityController) SetDefaultPolicy(c *gin.Context) {
 	}
 
 	var pol utils.Policy
-	switch policy {
+	switch req.Policy {
 	case "accept":
 		pol = utils.Accept
 	case "drop":
@@ -222,13 +252,13 @@ func (fc *SecurityController) SetDefaultPolicy(c *gin.Context) {
 		return
 	}
 
-	sgController, err := utils.NewIPTablesSecurityGroup(req.Version)
+	backend, err := fc.getBackend()
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "初始化 iptables 控制器失败: " + err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	if err := sgController.SetDefaultPolicy(dir, pol); err != nil {
+	if err := backend.SetDefaultPolicy(dir, pol); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "设置默认策略失败: " + err.Error()})
 		return
 	}

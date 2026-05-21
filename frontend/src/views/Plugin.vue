@@ -7,27 +7,26 @@
             </div>
             <el-row :gutter="16">
                 <el-col :span="8" v-for="p in plugins" :key="p.id" style="margin-bottom:16px">
-                    <el-card shadow="hover">
-                        <div style="display:flex;justify-content:space-between;align-items:center">
-                            <span style="font-weight:bold">{{ p.name }}</span>
-                            <el-tag :type="p.status === 'running' ? 'success' : p.status === 'error' ? 'danger' : 'info'" size="small">
-                                {{ p.status === 'running' ? '运行中' : p.status === 'error' ? '错误' : '已停止' }}
-                            </el-tag>
-                        </div>
-                        <div style="color:#909399;font-size:13px;margin:8px 0">{{ p.description }}</div>
-                        <div style="color:#c0c4cc;font-size:12px;margin-bottom:12px">
-                            v{{ p.version }}
-                            <span v-if="p.author"> · {{ p.author }}</span>
-                        </div>
-                        <div>
-                            <el-button-group>
-                                <el-button size="small" type="success" @click="doStart(p.id)" :disabled="p.status==='running'">启动</el-button>
-                                <el-button size="small" type="warning" @click="doStop(p.id)" :disabled="p.status==='stopped'">停止</el-button>
-                                <el-button size="small" @click="doRestart(p.id)">重启</el-button>
-                            </el-button-group>
-                            <el-button size="small" @click="openConfig(p)" style="margin-left:8px" :disabled="!p.config || p.config.length===0">配置</el-button>
-                            <el-button size="small" @click="openLogs(p)">日志</el-button>
-                            <el-button size="small" type="danger" @click="doUninstall(p.id)" style="margin-left:8px">卸载</el-button>
+                    <el-card shadow="hover" class="plugin-card">
+                        <div style="display:flex;flex-direction:column;height:100%">
+                            <div style="display:flex;justify-content:space-between;align-items:center">
+                                <span style="font-weight:bold">{{ p.name }}</span>
+                                <el-tag :type="p.status === 'running' ? 'success' : p.status === 'error' ? 'danger' : !p.installed ? 'info' : 'warning'" size="small">
+                                    {{ p.status === 'running' ? '运行中' : p.status === 'error' ? '错误' : !p.installed ? '未安装' : '已停用' }}
+                                </el-tag>
+                            </div>
+                            <div style="color:#909399;font-size:13px;margin:8px 0 12px">{{ p.description }}</div>
+                            <div style="margin-top:auto;display:flex;align-items:center;flex-wrap:nowrap;overflow:hidden">
+                                <el-button-group>
+                                    <el-button size="small" type="success" @click="doStart(p)" :disabled="p.status==='running' || actionLoading[p.id]" :loading="actionLoading[p.id]">启动</el-button>
+                                    <el-button size="small" type="warning" @click="doStop(p)" :disabled="p.status==='stopped' || actionLoading[p.id]" :loading="actionLoading[p.id]">停止</el-button>
+                                    <el-button size="small" @click="doRestart(p)" :disabled="actionLoading[p.id]" :loading="actionLoading[p.id]">重启</el-button>
+                                </el-button-group>
+                                <el-button size="small" @click="openConfig(p)" style="margin-left:8px" :disabled="!p.config || p.config.length===0">配置</el-button>
+                                <el-button size="small" @click="openLogs(p)">日志</el-button>
+                                <el-button size="small" type="danger" @click="doUninstall(p)" style="margin-left:8px" :disabled="!p.installed || actionLoading[p.id]">卸载</el-button>
+                                <span v-if="p.author" style="margin-left:auto;color:#c0c4cc;font-size:12px;white-space:nowrap">{{ p.author }}</span>
+                            </div>
                         </div>
                     </el-card>
                 </el-col>
@@ -67,17 +66,17 @@
             </template>
         </el-dialog>
 
-        <el-dialog v-model="logDialog" :title="'日志 - ' + logPluginName" width="700px">
-            <el-select v-model="logFile" placeholder="选择日志文件" style="margin-bottom:12px" @change="loadLogContent">
+        <el-dialog v-model="logDialog" :title="'日志 - ' + logPluginName" width="700px" @close="stopLogRefresh">
+            <el-select v-model="logFile" placeholder="选择日志文件" style="margin-bottom:12px" @change="onLogFileChange">
                 <el-option v-for="f in logFiles" :key="f" :label="f" :value="f" />
             </el-select>
-            <pre style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;max-height:400px;overflow:auto;font-size:13px;white-space:pre-wrap">{{ logContent || '暂无日志' }}</pre>
+            <pre ref="logPre" style="background:#1e1e1e;color:#d4d4d4;padding:12px;border-radius:4px;max-height:400px;overflow:auto;font-size:13px;white-space:pre-wrap">{{ logContent || '暂无日志' }}</pre>
         </el-dialog>
     </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, reactive, onMounted, onUnmounted } from 'vue';
 import api from '@/utils/api.js';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
@@ -87,6 +86,7 @@ const installDialog = ref(false);
 const installURL = ref('');
 const installing = ref(false);
 const uploadFile = ref(null);
+const actionLoading = reactive({});
 
 const configDialog = ref(false);
 const configName = ref('');
@@ -100,6 +100,30 @@ const logPluginId = ref('');
 const logFile = ref('');
 const logFiles = ref([]);
 const logContent = ref('');
+const logPre = ref(null);
+let logRefreshTimer = null;
+
+const scrollLogToBottom = () => {
+    setTimeout(() => {
+        if (logPre.value) {
+            logPre.value.scrollTop = logPre.value.scrollHeight;
+        }
+    }, 50);
+};
+
+const startLogRefresh = () => {
+    stopLogRefresh();
+    logRefreshTimer = setInterval(() => {
+        loadLogContent();
+    }, 3000);
+};
+
+const stopLogRefresh = () => {
+    if (logRefreshTimer) {
+        clearInterval(logRefreshTimer);
+        logRefreshTimer = null;
+    }
+};
 
 const loadPlugins = () => {
     loading.value = true;
@@ -112,40 +136,93 @@ const loadPlugins = () => {
     });
 };
 
-const doStart = (id) => {
-    api.post('/api/plugin/start/' + id).then(() => {
+const openLogsAndSelect = (pluginId, pluginName, targetLog) => {
+    logPluginId.value = pluginId;
+    logPluginName.value = pluginName;
+    logFile.value = targetLog || '';
+    logContent.value = '';
+    logFiles.value = [];
+    stopLogRefresh();
+    api.get('/api/plugin/logs/' + pluginId).then(res => {
+        logFiles.value = res.log_files || [];
+        // 确保目标日志文件在列表中（即使还没生成）
+        if (targetLog && !logFiles.value.includes(targetLog)) {
+            logFiles.value.unshift(targetLog);
+        }
+        if (logFile.value) {
+            loadLogContent();
+        }
+        logDialog.value = true;
+        startLogRefresh();
+    });
+};
+
+const onLogFileChange = () => {
+    loadLogContent();
+};
+
+const doStart = (plugin) => {
+    actionLoading[plugin.id] = true;
+    openLogsAndSelect(plugin.id, plugin.name, 'start.log');
+    api.post('/api/plugin/start/' + plugin.id).then(() => {
         ElMessage.success('启动成功');
         loadPlugins();
+        stopLogRefresh();
+        logDialog.value = false;
     }).catch(err => {
         ElMessage.error(err.response?.data?.error || '启动失败');
+        stopLogRefresh();
+    }).finally(() => {
+        actionLoading[plugin.id] = false;
     });
 };
 
-const doStop = (id) => {
-    api.post('/api/plugin/stop/' + id).then(() => {
+const doStop = (plugin) => {
+    actionLoading[plugin.id] = true;
+    openLogsAndSelect(plugin.id, plugin.name, 'stop.log');
+    api.post('/api/plugin/stop/' + plugin.id).then(() => {
         ElMessage.success('停止成功');
         loadPlugins();
+        stopLogRefresh();
+        logDialog.value = false;
     }).catch(err => {
         ElMessage.error(err.response?.data?.error || '停止失败');
+        stopLogRefresh();
+    }).finally(() => {
+        actionLoading[plugin.id] = false;
     });
 };
 
-const doRestart = (id) => {
-    api.post('/api/plugin/restart/' + id).then(() => {
+const doRestart = (plugin) => {
+    actionLoading[plugin.id] = true;
+    openLogsAndSelect(plugin.id, plugin.name, 'restart.log');
+    api.post('/api/plugin/restart/' + plugin.id).then(() => {
         ElMessage.success('重启成功');
         loadPlugins();
+        stopLogRefresh();
+        logDialog.value = false;
     }).catch(err => {
         ElMessage.error(err.response?.data?.error || '重启失败');
+        stopLogRefresh();
+    }).finally(() => {
+        actionLoading[plugin.id] = false;
     });
 };
 
-const doUninstall = (id) => {
+const doUninstall = (plugin) => {
     ElMessageBox.confirm('确定要卸载此插件吗？', '提示', { type: 'warning' }).then(() => {
-        api.post('/api/plugin/uninstall/' + id).then(() => {
+        actionLoading[plugin.id] = true;
+        openLogsAndSelect(plugin.id, plugin.name, 'uninstall.log');
+        api.post('/api/plugin/uninstall/' + plugin.id).then(() => {
             ElMessage.success('卸载成功');
             loadPlugins();
+            stopLogRefresh();
+            logDialog.value = false;
         }).catch(err => {
             ElMessage.error(err.response?.data?.error || '卸载失败');
+            stopLogRefresh();
+        }).finally(() => {
+            actionLoading[plugin.id] = false;
         });
     }).catch(() => {});
 };
@@ -219,6 +296,7 @@ const openLogs = (plugin) => {
     logFile.value = '';
     logContent.value = '';
     logFiles.value = [];
+    stopLogRefresh();
     api.get('/api/plugin/logs/' + plugin.id).then(res => {
         logFiles.value = res.log_files || [];
         logContent.value = res.content || '';
@@ -226,14 +304,31 @@ const openLogs = (plugin) => {
             logFile.value = logFiles.value[0];
         }
         logDialog.value = true;
+        startLogRefresh();
     });
 };
 
 const loadLogContent = () => {
+    if (!logFile.value) return;
+    const atBottom = logPre.value ? (logPre.value.scrollHeight - logPre.value.scrollTop - logPre.value.clientHeight < 30) : true;
     api.get('/api/plugin/logs/' + logPluginId.value, { params: { file: logFile.value } }).then(res => {
         logContent.value = res.content || '';
+        if (atBottom) {
+            scrollLogToBottom();
+        }
     });
 };
 
 onMounted(loadPlugins);
+onUnmounted(stopLogRefresh);
 </script>
+
+<style scoped>
+.plugin-card {
+    height: 100%;
+}
+.plugin-card :deep(.el-card__body) {
+    height: 100%;
+    box-sizing: border-box;
+}
+</style>

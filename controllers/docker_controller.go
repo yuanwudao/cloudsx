@@ -68,7 +68,7 @@ func (uc *DockerController) CreateContainer(c *gin.Context) {
 func (uc *DockerController) ListContainers(c *gin.Context) {
 	helper, err := utils.NewDockerHelper()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("初始化Docker客户端失败: %v", err)})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 	defer helper.Close()
@@ -82,7 +82,7 @@ func (uc *DockerController) ListContainers(c *gin.Context) {
 
 	containers, err := helper.ListContainers(all)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 
@@ -208,7 +208,7 @@ func (uc *DockerController) PullImage(c *gin.Context) {
 func (uc *DockerController) ListImages(c *gin.Context) {
 	helper, err := utils.NewDockerHelper()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("初始化Docker客户端失败: %v", err)})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 	defer helper.Close()
@@ -222,7 +222,7 @@ func (uc *DockerController) ListImages(c *gin.Context) {
 
 	images, err := helper.ListImages(all)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 
@@ -317,14 +317,14 @@ func (uc *DockerController) CreateNetwork(c *gin.Context) {
 func (uc *DockerController) ListNetworks(c *gin.Context) {
 	helper, err := utils.NewDockerHelper()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("初始化Docker客户端失败: %v", err)})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 	defer helper.Close()
 
 	networks, err := helper.ListNetworks()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 
@@ -623,20 +623,20 @@ func (uc *DockerController) RemoveVolume(c *gin.Context) {
 func (uc *DockerController) ListVolumes(c *gin.Context) {
 	helper, err := utils.NewDockerHelper()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("初始化Docker客户端失败: %v", err)})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 	defer helper.Close()
 
 	result, err := helper.ListVolumes()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 
 	jsonData, err := json.Marshal(result)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusOK, []interface{}{})
 		return
 	}
 
@@ -842,14 +842,14 @@ func (uc *DockerController) LoadImage(c *gin.Context) {
 func (uc *DockerController) GetConfig(c *gin.Context) {
 	helper, err := utils.NewDockerHelper()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("初始化Docker客户端失败: %v", err)})
+		c.JSON(http.StatusOK, gin.H{})
 		return
 	}
 	defer helper.Close()
 
 	result, err := helper.GetDockerCompleteConfig()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusOK, gin.H{})
 		return
 	}
 

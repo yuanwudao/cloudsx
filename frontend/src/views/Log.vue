@@ -6,7 +6,9 @@
         </el-tabs>
         <el-table :data="tableData">
             <el-table-column v-if="tab == 'admin'" label="用户名" prop="username" width="120" />
-            <el-table-column label="记录时间" prop="created_at" width="220" />
+            <el-table-column label="记录时间" width="220">
+                <template #default="{ row }">{{ row.created_at || row.timestamp }}</template>
+            </el-table-column>
             <el-table-column label="操作内容" prop="content">
                 <template #header>
                     <SelectAdmin v-if="tab == 'admin'" width="180px" size="small" v-model="search.uid" />

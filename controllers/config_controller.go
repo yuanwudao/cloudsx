@@ -1,17 +1,19 @@
 package controllers
 
 import (
-	"net/http"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
-	"runtime"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/nabin13862715183/cloudsx/utils"
 	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/nabin13862715183/cloudsx/utils"
 )
+
+const defaultUpdateURL = "https://www.yuanwudao.cn/files/public/cloudsx/version.json"
 
 // ConfigController 配置控制器
 type ConfigController struct{}
@@ -24,7 +26,6 @@ func NewConfigController() *ConfigController {
 // GetConfig 获取配置信息
 func (uc *ConfigController) GetConfig(c *gin.Context) {
 	cfg := config.Get()
-
 	if cfg == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "配置未加载"})
 		return
@@ -36,75 +37,79 @@ func (uc *ConfigController) GetConfig(c *gin.Context) {
 // SetConfig 更新配置信息
 func (uc *ConfigController) SetConfig(c *gin.Context) {
 	var updates map[string]string
-    if err := c.ShouldBindJSON(&updates); err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效请求格式，需要JSON对象"})
-        return
-    }
-	fmt.Printf("Received updates: %v", updates)
+	if err := c.ShouldBindJSON(&updates); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效请求格式，需要JSON对象"})
+		return
+	}
+
 	cfg := config.Get()
-    if cfg == nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "无法获取配置"})
-        return
-    }
+	if cfg == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "无法获取配置"})
+		return
+	}
 
 	updated := make(map[string]string)
-    notFound := make([]string, 0)
+	notFound := make([]string, 0)
 
 	for key, value := range updates {
-		fmt.Printf("Updating %s to %s\n", key, value)
-        if !config.IsValidConfigKey(key) {
-            notFound = append(notFound, key)
-            continue
-        }
-		
-        if err := config.SetConfigValue(key, value, false); err != nil {
-            c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("更新配置项 '%s' 失败", key)})
-            return
-        }
-        
-        updated[key] = value
-    }
+		if !config.IsValidConfigKey(key) {
+			notFound = append(notFound, key)
+			continue
+		}
+
+		if err := config.SetConfigValue(key, value, false); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("更新配置项 '%s' 失败", key)})
+			return
+		}
+
+		updated[key] = value
+	}
 
 	if len(updated) == 0 {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "所有指定的配置键均不存在", "notFound": notFound})
-        return
-    }
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "所有指定的配置键均不存在", "notFound": notFound})
+		return
+	}
 
 	if err := config.SetConfigValue("", nil, true); err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "保存配置失败"})
-        return
-    }
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存配置失败"})
+		return
+	}
 
-	go restartApp()
-
-    c.JSON(http.StatusOK, gin.H{
-        "updated": updated,
+	c.JSON(http.StatusOK, gin.H{
+		"updated":  updated,
 		"notFound": notFound,
-    })
+	})
+
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		restartApp()
+	}()
 }
 
 // CheckUpdate 检查是否有可用更新
 func (uc *ConfigController) CheckUpdate(c *gin.Context) {
 	cfg := config.Get()
-
 	if cfg == nil || cfg.Version == "" {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "配置未加载或版本号无法获取"})
 		return
 	}
-	
-	updater := utils.NewUpdater(cfg.Version, "https://img.wqitong.com/public/cloudsx/version.json")
-	hasUpdate, updateInfo, err := updater.CheckForUpdate()
 
+	updateURL := cfg.UpdateURL
+	if updateURL == "" {
+		updateURL = defaultUpdateURL
+	}
+
+	updater := utils.NewUpdater(cfg.Version, updateURL)
+	hasUpdate, updateInfo, err := updater.CheckForUpdate()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("检查更新失败: %v\n", err)})
-        return
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("检查更新失败: %v", err)})
+		return
 	}
 
 	if hasUpdate {
 		c.JSON(http.StatusOK, gin.H{
 			"version": updateInfo.Version,
 		})
-
 		return
 	}
 
@@ -116,46 +121,53 @@ func (uc *ConfigController) CheckUpdate(c *gin.Context) {
 // AppUpdate 更新程序版本
 func (uc *ConfigController) AppUpdate(c *gin.Context) {
 	cfg := config.Get()
-
 	if cfg == nil || cfg.Version == "" {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "配置未加载或版本号无法获取"})
 		return
 	}
-	
-	updater := utils.NewUpdater(cfg.Version, "https://img.wqitong.com/public/cloudsx/version.json")
-	hasUpdate, updateInfo, err := updater.CheckForUpdate()
 
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("检查更新失败: %v\n", err)})
-        return
+	updateURL := cfg.UpdateURL
+	if updateURL == "" {
+		updateURL = defaultUpdateURL
 	}
 
-	if !hasUpdate {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "已是最新版本"})
-        return
-	}
-
-	if hasUpdate {
-		fmt.Printf("发现新版本: %s\n", updateInfo.Version)
-		// 下载更新
-		err := updater.ApplyUpdate(updateInfo)
+	// 优先使用缓存的更新信息，避免重复请求
+	updateInfo := utils.GetCachedUpdate()
+	if updateInfo == nil {
+		updater := utils.NewUpdater(cfg.Version, updateURL)
+		hasUpdate, info, err := updater.CheckForUpdate()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("检查更新失败: %v", err)})
 			return
 		}
+		if !hasUpdate {
+			c.JSON(http.StatusOK, gin.H{"error": "已是最新版本"})
+			return
+		}
+		updateInfo = info
+	}
+
+	updater := utils.NewUpdater(cfg.Version, updateURL)
+	if _, err := updater.DownloadAndPrepare(updateInfo); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{})
+
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		restartApp()
+	}()
 }
 
-// getIpAddress 获取IP地址
+// GetIpAddress 获取IP地址
 func (uc *ConfigController) GetIpAddress(c *gin.Context) {
 	internal, err := utils.GetInternalIP()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-
 
 	internet, err := utils.GetExternalIP()
 	if err != nil {
@@ -198,10 +210,6 @@ func restartApp() {
 		return
 	}
 
-	if runtime.GOOS == "windows" {
-		os.Exit(0)
-	}
-	// Unix: 父进程退出后子进程继续运行
 	os.Exit(0)
 }
 

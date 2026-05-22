@@ -124,6 +124,10 @@ func (sg *IPTablesSecurityGroup) ListRules(direction Direction) ([]Rule, error) 
 
 	var rules []Rule
 	for _, rawRule := range rawRules {
+		trimmed := strings.TrimSpace(rawRule)
+		if strings.HasPrefix(trimmed, "-P ") {
+			continue
+		}
 		rule, err := parseRawRule(rawRule, direction)
 		if err != nil {
 			return nil, fmt.Errorf("解析规则失败: %v, 原始规则: %s", err, rawRule)

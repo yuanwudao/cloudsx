@@ -174,7 +174,7 @@ import { Delete } from '@element-plus/icons-vue';
 const loading = ref(false);
 const tableData = ref([]);
 const page = ref(1);
-const limit = ref(10);
+const limit = ref(30);
 const total = ref(0);
 const nginxStatus = ref(null);
 const nginxAvailable = ref(true);
@@ -224,19 +224,42 @@ const handleSubmit = () => {
     }
 
     const data = {
-        ...form.value,
-        well_known_allow_ips: form.value.well_known_allow_ips.map(item => item.ip),
-        home: form.value.home.map(item => item.value),
+        type: form.value.type,
         domain: form.value.domain.map(item => item.domain),
         port: form.value.port.toString(),
+        root: form.value.root,
+        access_log: form.value.access_log,
+        ipv6: form.value.ipv6,
+        https: form.value.https,
         ssl_port: form.value.ssl_port.toString(),
         image_cache_time: form.value.image_cache_time.toString(),
         js_css_time: form.value.js_css_time.toString(),
+        home: form.value.home.map(item => item.value),
+        well_known: form.value.well_known,
+        well_known_root: form.value.well_known_root,
         well_known_cache: form.value.well_known_cache.toString(),
+        well_known_proxy: form.value.well_known_proxy,
+        well_known_allow_ips: form.value.well_known_allow_ips.map(item => item.ip),
+        env: form.value.env,
+        autoindex: form.value.autoindex,
+        proxy: form.value.proxy,
+        proxy_url: form.value.proxy_url,
+        ssl_ciphers: form.value.ssl_ciphers,
+        ssl_protocols: form.value.ssl_protocols,
+        public_cert: form.value.public_cert,
+        private_cert: form.value.private_cert,
+        ssl_force: form.value.ssl_force,
+        url_proxy: form.value.url_proxy,
     };
 
     if (isEdit.value) {
-        ElMessage.info('编辑功能开发中');
+        api.put('/api/web/' + editName.value + '?path=' + encodeURIComponent(form.value._path || ''), data).then(() => {
+            ElMessage.success('更新成功');
+            dialogVisible.value = false;
+            getList();
+        }).catch(err => {
+            ElMessage.error(err.response?.data?.error || '更新失败');
+        });
     } else {
         api.post('/api/web', data).then(() => {
             ElMessage.success('创建成功');
@@ -254,7 +277,7 @@ const del = row => {
         cancelButtonText: '取消',
         type: 'warning'
     }).then(() => {
-        api.delete('/api/web/' + row.name).then(() => {
+        api.delete('/api/web/' + row.name + '?path=' + encodeURIComponent(row.path)).then(() => {
             ElMessage.success('删除成功');
             getList();
         }).catch(err => {
@@ -263,30 +286,137 @@ const del = row => {
     });
 };
 
+const findArg = (block, directive, argIndex) => {
+    const item = block.find(b => b.Directive === directive);
+    if (!item || !item.Args || item.Args.length <= argIndex) return null;
+    return item.Args[argIndex];
+};
+
+const parseHTTPBlock = (block, formData) => {
+    const listen = findArg(block, 'listen', 0);
+    if (listen) {
+        formData.port = parseInt(listen) || 80;
+        if (listen.includes('[::]:')) formData.ipv6 = true;
+    }
+    const names = (block.find(b => b.Directive === 'server_name') || {}).Args;
+    if (names && names.length > 0) {
+        formData.domain = names.map(d => ({ domain: d }));
+    }
+    formData.root = findArg(block, 'root', 0) || '';
+    const indexItem = block.find(b => b.Directive === 'index');
+    if (indexItem && indexItem.Args) {
+        formData.home = indexItem.Args.map(v => ({ value: v }));
+    }
+    formData.access_log = findArg(block, 'access_log', 0) || 'off';
+    const autoindex = findArg(block, 'autoindex', 0);
+    formData.autoindex = autoindex === 'on';
+    const tryFiles = block.find(b => b.Directive === 'try_files');
+    if (tryFiles && tryFiles.Args && tryFiles.Args.length >= 3) {
+        formData.proxy = true;
+        formData.proxy_url = tryFiles.Args[2];
+    }
+    // Parse location blocks
+    const urlProxies = [];
+    let envParsed = false;
+    for (const b of block) {
+        if (b.Directive === 'location' && b.Block) {
+            if (b.Args && b.Args.length >= 1 && b.Args[0] === '~' && b.Args.length >= 2) {
+                const pattern = b.Args[1];
+                if (pattern.includes('gif|jpg|jpeg|png|bmp|swf')) {
+                    const expires = findArg(b.Block, 'expires', 0);
+                    if (expires) formData.image_cache_time = parseInt(expires) || 30;
+                } else if (pattern.includes('js|css')) {
+                    const expires = findArg(b.Block, 'expires', 0);
+                    if (expires) formData.js_css_time = parseInt(expires) || 12;
+                } else if (pattern === '/\\.' || pattern === '/\\\\.') {
+                    const allow = b.Block.find(x => x.Directive === 'allow');
+                    formData.env = !!allow;
+                    envParsed = true;
+                }
+            } else if (b.Args && b.Args.length === 1 && b.Block) {
+                const hasProxyPass = b.Block.find(x => x.Directive === 'proxy_pass');
+                if (hasProxyPass) {
+                    urlProxies.push({
+                        url: b.Args[0],
+                        proxy: hasProxyPass.Args ? hasProxyPass.Args[0] : ''
+                    });
+                }
+            }
+            // well-known location
+            if (b.Args.includes('/.well-known') || (b.Args.length >= 2 && b.Args[1] === '/.well-known')) {
+                const hasAllow = b.Block.find(x => x.Directive === 'allow' && x.Args && x.Args[0] === 'all');
+                const hasDeny = b.Block.find(x => x.Directive === 'deny' && x.Args && x.Args[0] === 'all');
+                const hasProxyPass = b.Block.find(x => x.Directive === 'proxy_pass');
+                if (hasDeny && !hasAllow) {
+                    formData.well_known = 'drop';
+                } else if (hasAllow && b.Block.find(x => x.Directive === 'location' && x.Args.includes('\\.(php|php5|py|pl|sh|cgi|asp|aspx)'))) {
+                    formData.well_known = 'script';
+                } else if (hasProxyPass && hasAllow && !hasDeny) {
+                    formData.well_known = 'cache';
+                    formData.well_known_proxy = hasProxyPass.Args ? hasProxyPass.Args[0] : '';
+                } else {
+                    const allowIPs = b.Block.filter(x => x.Directive === 'allow' && x.Args && x.Args[0] !== 'all');
+                    if (allowIPs.length > 0 && hasDeny) {
+                        formData.well_known = 'source';
+                        formData.well_known_allow_ips = allowIPs.map(x => ({ ip: x.Args[0] }));
+                    } else if (hasAllow) {
+                        const rootItem = b.Block.find(x => x.Directive === 'root');
+                        if (rootItem) {
+                            formData.well_known = 'root';
+                            formData.well_known_root = rootItem.Args ? rootItem.Args[0] : '';
+                        } else {
+                            formData.well_known = 'all';
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (!envParsed) formData.env = false;
+    formData.url_proxy = urlProxies;
+    // Check for force HTTPS redirect
+    const return301 = block.find(b => b.Directive === 'return' && b.Args && b.Args[0] === '301' && b.Args[1] && b.Args[1].includes('https://'));
+    if (return301) formData.ssl_force = true;
+};
+
+const parseSSLBlock = (block, formData) => {
+    formData.https = true;
+    const listen = findArg(block, 'listen', 0);
+    if (listen) {
+        formData.ssl_port = parseInt(listen) || 443;
+    }
+    formData.public_cert = findArg(block, 'ssl_certificate', 0) || '';
+    formData.private_cert = findArg(block, 'ssl_certificate_key', 0) || '';
+    const protocols = (block.find(b => b.Directive === 'ssl_protocols') || {}).Args;
+    if (protocols) formData.ssl_protocols = protocols;
+    formData.ssl_ciphers = findArg(block, 'ssl_ciphers', 0) || 'HIGH:!aNULL:!MD5';
+};
+
 const edit = row => {
     isEdit.value = true;
     editName.value = row.name;
     const formData = defaultForm();
     formData.type = row.type || 'nginx';
     formData.domain = [{ domain: row.name }];
-    api.get('/api/web/info/' + row.name).then(res => {
+    api.get('/api/web/info/' + row.name + '?path=' + encodeURIComponent(row.path)).then(res => {
         if (res && res.Config) {
             for (const item of res.Config) {
                 if (item.Directive === 'server') {
                     const block = item.Block || [];
-                    for (const b of block) {
-                        if (b.Directive === 'listen') formData.port = parseInt((b.Args || [])[0]) || 80;
-                        if (b.Directive === 'root') formData.root = (b.Args || [])[0] || '';
-                        if (b.Directive === 'index') formData.home = (b.Args || []).map(v => ({ value: v }));
-                        if (b.Directive === 'access_log') formData.access_log = (b.Args || [])[0] || 'off';
-                        if (b.Directive === 'autoindex') formData.autoindex = (b.Args || [])[0] === 'on';
+                    const hasSSLCert = block.some(b => b.Directive === 'ssl_certificate');
+                    if (hasSSLCert) {
+                        parseSSLBlock(block, formData);
+                    } else {
+                        parseHTTPBlock(block, formData);
                     }
                 }
             }
         }
+        formData._path = row.path;
         form.value = formData;
         dialogVisible.value = true;
     }).catch(() => {
+        formData._path = row.path;
         form.value = formData;
         dialogVisible.value = true;
     });

@@ -28,14 +28,17 @@ func (b *UfwBackend) AddRule(rule Rule) error {
 	if rule.SourceIP != "" {
 		args = append(args, "from", rule.SourceIP)
 	}
-	if rule.DestIP != "" {
+	if (rule.Protocol == TCP || rule.Protocol == UDP) && rule.Port > 0 {
+		if rule.DestIP != "" {
+			args = append(args, "to", rule.DestIP, "port", strconv.Itoa(rule.Port))
+		} else {
+			args = append(args, "to", "any", "port", strconv.Itoa(rule.Port))
+		}
+	} else if rule.DestIP != "" {
 		args = append(args, "to", rule.DestIP)
 	}
 	if rule.Protocol != ALL && rule.Protocol != "" {
 		args = append(args, "proto", string(rule.Protocol))
-	}
-	if (rule.Protocol == TCP || rule.Protocol == UDP) && rule.Port > 0 {
-		args = append(args, "to", "any", "port", strconv.Itoa(rule.Port))
 	}
 	if rule.Policy == Drop {
 		args[0] = "deny"
@@ -64,11 +67,17 @@ func (b *UfwBackend) DeleteRule(rule Rule) error {
 	if rule.SourceIP != "" {
 		args = append(args, "from", rule.SourceIP)
 	}
+	if (rule.Protocol == TCP || rule.Protocol == UDP) && rule.Port > 0 {
+		if rule.DestIP != "" {
+			args = append(args, "to", rule.DestIP, "port", strconv.Itoa(rule.Port))
+		} else {
+			args = append(args, "to", "any", "port", strconv.Itoa(rule.Port))
+		}
+	} else if rule.DestIP != "" {
+		args = append(args, "to", rule.DestIP)
+	}
 	if rule.Protocol != ALL && rule.Protocol != "" {
 		args = append(args, "proto", string(rule.Protocol))
-	}
-	if (rule.Protocol == TCP || rule.Protocol == UDP) && rule.Port > 0 {
-		args = append(args, "to", "any", "port", strconv.Itoa(rule.Port))
 	}
 
 	out, err := exec.Command("ufw", args...).CombinedOutput()
@@ -177,10 +186,32 @@ func parseUfwLine(line string, direction Direction) *Rule {
 		}
 	}
 
+	// Parse port from leading "80/tcp" format in UFW columnar output
+	if rule.Port == 0 && len(text) > 0 && text[0] >= '0' && text[0] <= '9' {
+		slashIdx := strings.Index(text, "/")
+		if slashIdx > 0 {
+			if p, err := strconv.Atoi(text[:slashIdx]); err == nil {
+				rule.Port = p
+			}
+		}
+	}
+
 	if idx := strings.Index(text, "from "); idx >= 0 {
 		rest := text[idx+5:]
 		if end := strings.IndexByte(rest, ' '); end > 0 {
 			rule.SourceIP = rest[:end]
+		}
+	}
+
+	// Parse "to <ip>" but not "to any port"
+	if idx := strings.Index(text, "to "); idx >= 0 {
+		rest := text[idx+3:]
+		if !strings.HasPrefix(rest, "any ") && rest != "any" {
+			if end := strings.IndexByte(rest, ' '); end > 0 {
+				rule.DestIP = rest[:end]
+			} else {
+				rule.DestIP = rest
+			}
 		}
 	}
 
@@ -192,8 +223,8 @@ func parseUfwLine(line string, direction Direction) *Rule {
 		} else {
 			portStr = rest
 		}
-		portStr = strings.TrimRight(portStr, "/tcp")
-		portStr = strings.TrimRight(portStr, "/udp")
+		portStr = strings.TrimSuffix(portStr, "/tcp")
+		portStr = strings.TrimSuffix(portStr, "/udp")
 		if p, err := strconv.Atoi(portStr); err == nil {
 			rule.Port = p
 		}

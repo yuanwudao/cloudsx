@@ -82,8 +82,8 @@ type AddRuleRequest struct {
 	Direction string `json:"direction" binding:"required,oneof=inbound outbound"`
 	Protocol  string `json:"protocol" binding:"required,oneof=tcp udp icmp all"`
 	Port      int    `json:"port" binding:"omitempty,min=1,max=65535"`
-	SourceIP  string `json:"source_ip" binding:"omitempty,ip_addr|cidr"`
-	DestIP    string `json:"dest_ip" binding:"omitempty,ip_addr|cidr"`
+	SourceIP  string `json:"source_ip" binding:"omitempty,ip|cidr"`
+	DestIP    string `json:"dest_ip" binding:"omitempty,ip|cidr"`
 	Policy    string `json:"policy" binding:"required,oneof=accept drop"`
 	Comment   string `json:"comment"`
 	Version   string `json:"version" binding:"required,oneof=ipv4 ipv6"`
@@ -166,6 +166,11 @@ func (fc *SecurityController) ListRules(c *gin.Context) {
 		return
 	}
 
+	if !utils.IsFirewallRunning() {
+		c.JSON(http.StatusOK, []interface{}{})
+		return
+	}
+
 	backend, err := fc.getBackend()
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -176,6 +181,9 @@ func (fc *SecurityController) ListRules(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询规则失败: " + err.Error()})
 		return
+	}
+	if rules == nil {
+		rules = []utils.Rule{}
 	}
 
 	c.JSON(http.StatusOK, rules)

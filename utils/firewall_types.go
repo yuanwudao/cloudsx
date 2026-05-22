@@ -24,11 +24,11 @@ const (
 )
 
 type Rule struct {
-	Direction Direction
-	Protocol  Protocol
-	Port      int
-	SourceIP  string
-	DestIP    string
-	Policy    Policy
-	Comment   string
+	Direction Direction `json:"direction"`
+	Protocol  Protocol  `json:"protocol"`
+	Port      int       `json:"port"`
+	SourceIP  string    `json:"source_ip"`
+	DestIP    string    `json:"dest_ip"`
+	Policy    Policy    `json:"policy"`
+	Comment   string    `json:"comment"`
 }

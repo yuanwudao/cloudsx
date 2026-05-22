@@ -34,12 +34,12 @@
                 <el-tab-pane label="入站规则" name="inbound"></el-tab-pane>
             </el-tabs>
             <el-table :data="tableData" :style="{ opacity: securityAvailable && firewallRunning ? 1 : 0.5, pointerEvents: securityAvailable && firewallRunning ? 'auto' : 'none' }">
-                <el-table-column label="协议" prop="Protocol" width="180" />
-                <el-table-column label="动作" prop="Policy" width="180" />
-                <el-table-column label="端口" prop="Port" width="180" />
-                <el-table-column label="源IP" prop="SourceIp" width="180" />
-                <el-table-column label="目标IP" prop="DestIp" width="180" />
-                <el-table-column label="备注" prop="Comment" />
+                <el-table-column label="协议" prop="protocol" width="180" />
+                <el-table-column label="动作" prop="policy" width="180" />
+                <el-table-column label="端口" prop="port" width="180" />
+                <el-table-column label="源IP" prop="source_ip" width="180" />
+                <el-table-column label="目标IP" prop="dest_ip" width="180" />
+                <el-table-column label="备注" prop="comment" />
                 <el-table-column label="操作" align="right" width="180">
                     <template #header>
                         <el-button size="small" type="primary" :disabled="!securityAvailable || !firewallRunning" @click="add">新增</el-button>
@@ -120,6 +120,7 @@ const getStatus = () => {
         firewallInstalled.value = !!res.firewall_installed;
         firewallRunning.value = !!res.firewall_running;
         firewallType.value = res.firewall_type || '';
+        getList();
     }).catch(() => {
         securityAvailable.value = false;
     });
@@ -130,7 +131,6 @@ const startFirewall = () => {
     api.post('/api/security/start').then(() => {
         ElMessage.success('防火墙已启动');
         getStatus();
-        getList();
     }).catch(err => {
         ElMessage.error(err.response?.data?.error || '启动失败');
     }).finally(() => {
@@ -148,7 +148,6 @@ const stopFirewall = () => {
         api.post('/api/security/stop').then(() => {
             ElMessage.success('防火墙已停止');
             getStatus();
-            getList();
         }).catch(err => {
             ElMessage.error(err.response?.data?.error || '停止失败');
         }).finally(() => {
@@ -163,7 +162,7 @@ const clear = () => {
         cancelButtonText: '取消',
         type: 'warning',
     }).then(() => {
-        api.delete('/api/security/clear', { direction: tab.value, version: 'ipv4' }).then(() => {
+        api.delete('/api/security/clear?direction=' + tab.value).then(() => {
             ElMessage.success('清除成功');
             getList();
         })
@@ -176,7 +175,16 @@ const del = row => {
         cancelButtonText: '取消',
         type: 'warning',
     }).then(() => {
-        api.delete('/api/security', { id: row.id }).then(() => {
+        api.delete('/api/security', {
+            direction: tab.value,
+            protocol: row.protocol,
+            port: row.port,
+            source_ip: row.source_ip,
+            dest_ip: row.dest_ip,
+            policy: row.policy,
+            comment: row.comment,
+            version: 'ipv4',
+        }).then(() => {
             ElMessage.success('删除成功');
             getList();
         })
@@ -206,13 +214,16 @@ const add = () => {
 }
 
 const getList = () => {
+    if (!firewallRunning.value) {
+        tableData.value = [];
+        return;
+    }
     api.get('/api/security/' + tab.value).then(res => {
         tableData.value = res;
     })
 }
 
 getStatus();
-getList();
 </script>
 
 <style scoped>

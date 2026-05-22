@@ -58,6 +58,11 @@ func (b *FirewalldBackend) DeleteRule(rule Rule) error {
 }
 
 func (b *FirewalldBackend) ListRules(direction Direction) ([]Rule, error) {
+	// Firewalld manages inbound rules primarily, outbound is not separately managed
+	if direction == Outbound {
+		return []Rule{}, nil
+	}
+
 	out, err := exec.Command("firewall-cmd", "--list-all").Output()
 	if err != nil {
 		return nil, fmt.Errorf("列出规则失败: %v", err)
@@ -66,15 +71,28 @@ func (b *FirewalldBackend) ListRules(direction Direction) ([]Rule, error) {
 	var rules []Rule
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "rich rules:") {
-			rules = parseRichRules(line[len("rich rules:"):], direction)
-			break
+		if strings.HasPrefix(line, "ports:") {
+			portRules := parseFirewalldPorts(line[len("ports:"):], direction)
+			rules = append(rules, portRules...)
+		} else if strings.HasPrefix(line, "rich rules:") {
+			richRules := parseRichRules(line[len("rich rules:"):], direction)
+			rules = append(rules, richRules...)
+		} else if strings.HasPrefix(line, "rule ") {
+			rule := parseSingleRichRule(line, direction)
+			if rule != nil {
+				rules = append(rules, *rule)
+			}
 		}
 	}
 	return rules, nil
 }
 
 func (b *FirewalldBackend) ClearRules(direction Direction) error {
+	// Firewalld manages inbound rules primarily
+	if direction == Outbound {
+		return nil
+	}
+
 	out, err := exec.Command("firewall-cmd", "--list-all").Output()
 	if err != nil {
 		return fmt.Errorf("查询规则失败: %v", err)
@@ -82,9 +100,23 @@ func (b *FirewalldBackend) ClearRules(direction Direction) error {
 
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "ports:") {
+			portsStr := strings.TrimSpace(line[len("ports:"):])
+			for _, p := range strings.Split(portsStr, " ") {
+				p = strings.TrimSpace(p)
+				if p != "" {
+					exec.Command("firewall-cmd", "--permanent", "--remove-port="+p).Run()
+				}
+			}
+		}
 		rich := extractRichRuleFromLine(line)
 		if rich != "" {
-			exec.Command("firewall-cmd", "--permanent", "--remove-rich-rule", rich).Run()
+			for _, r := range strings.Split(rich, ",") {
+				r = strings.TrimSpace(r)
+				if r != "" {
+					exec.Command("firewall-cmd", "--permanent", "--remove-rich-rule", r).Run()
+				}
+			}
 		}
 	}
 	exec.Command("firewall-cmd", "--reload").Run()
@@ -92,15 +124,16 @@ func (b *FirewalldBackend) ClearRules(direction Direction) error {
 }
 
 func (b *FirewalldBackend) SetDefaultPolicy(direction Direction, policy Policy) error {
-	target := "ACCEPT"
-	if policy == Drop {
-		target = "DROP"
-	}
-	chain := "INPUT"
 	if direction == Outbound {
-		chain = "OUTPUT"
+		return fmt.Errorf("firewalld 不支持单独设置出站默认策略")
 	}
-	exec.Command("firewall-cmd", "--permanent", "--direct", "--add-chain-pkt-type", "ipv4", chain, target).Run()
+	target := "--set-target=ACCEPT"
+	if policy == Drop {
+		target = "--set-target=%%REJECT%%"
+	}
+	if err := exec.Command("firewall-cmd", "--permanent", "--zone=public", target).Run(); err != nil {
+		return fmt.Errorf("设置默认策略失败: %v", err)
+	}
 	exec.Command("firewall-cmd", "--reload").Run()
 	return nil
 }
@@ -165,7 +198,7 @@ func parseSingleRichRule(text string, direction Direction) *Rule {
 		}
 	}
 	for _, p := range []Protocol{TCP, UDP, ICMP} {
-		if strings.Contains(text, " "+string(p)+" ") {
+		if strings.Contains(text, " "+string(p)+" ") || strings.Contains(text, "protocol=\""+string(p)+"\"") {
 			rule.Protocol = p
 			break
 		}
@@ -178,6 +211,7 @@ func parseSingleRichRule(text string, direction Direction) *Rule {
 		} else {
 			portStr = rest
 		}
+		portStr = strings.Trim(portStr, "\"")
 		if p, err := strconv.Atoi(portStr); err == nil {
 			rule.Port = p
 		}
@@ -194,4 +228,32 @@ func extractRichRuleFromLine(line string) string {
 		return ""
 	}
 	return strings.TrimSpace(line[idx:])
+}
+
+func parseFirewalldPorts(text string, direction Direction) []Rule {
+	var rules []Rule
+	for _, part := range strings.Split(text, " ") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		// format: port/protocol e.g. "80/tcp", "443/udp"
+		slashIdx := strings.Index(part, "/")
+		if slashIdx < 0 {
+			continue
+		}
+		portStr := part[:slashIdx]
+		proto := part[slashIdx+1:]
+		port, err := strconv.Atoi(portStr)
+		if err != nil {
+			continue
+		}
+		rules = append(rules, Rule{
+			Direction: direction,
+			Protocol:  Protocol(proto),
+			Port:      port,
+			Policy:    Accept,
+		})
+	}
+	return rules
 }

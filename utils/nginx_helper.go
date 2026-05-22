@@ -8,28 +8,84 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 var (
-	nginxCheckOnce   sync.Once
-	nginxAvailable   bool
-	nginxConfigDir   string
-	nginxIsDocker    bool
+	nginxCacheMu        sync.RWMutex
+	nginxCacheTime      time.Time
+	nginxAvailable      bool
+	nginxConfigDir      string
+	nginxIsDocker       bool
+	dockerContainerName string
 )
 
-// IsNginxAvailable 检测 nginx 是否可用（结果缓存）
+const nginxCacheTTL = 5 * time.Minute
+
+// IsNginxAvailable 检测 nginx 是否可用（结果缓存 5 分钟）
 func IsNginxAvailable() (bool, string, bool) {
-	nginxCheckOnce.Do(func() {
-		dir, isDocker, err := CheckNginxInstallation()
-		if err != nil {
-			nginxAvailable = false
-			return
-		}
-		nginxAvailable = true
-		nginxConfigDir = dir
-		nginxIsDocker = isDocker
-	})
+	nginxCacheMu.RLock()
+	if time.Since(nginxCacheTime) < nginxCacheTTL {
+		available := nginxAvailable
+		dir := nginxConfigDir
+		isDocker := nginxIsDocker
+		nginxCacheMu.RUnlock()
+		return available, dir, isDocker
+	}
+	nginxCacheMu.RUnlock()
+
+	nginxCacheMu.Lock()
+	defer nginxCacheMu.Unlock()
+
+	// Double-check after acquiring write lock
+	if time.Since(nginxCacheTime) < nginxCacheTTL {
+		return nginxAvailable, nginxConfigDir, nginxIsDocker
+	}
+
+	dir, isDocker, err := CheckNginxInstallation()
+	if err != nil {
+		nginxAvailable = false
+		nginxConfigDir = ""
+		nginxIsDocker = false
+		dockerContainerName = ""
+		nginxCacheTime = time.Now()
+		return false, "", false
+	}
+	nginxAvailable = true
+	nginxConfigDir = dir
+	nginxIsDocker = isDocker
+	nginxCacheTime = time.Now()
 	return nginxAvailable, nginxConfigDir, nginxIsDocker
+}
+
+// ReloadNginx 重载 Nginx 配置，本机用 systemctl/nginx -s reload，Docker 用 docker exec
+func ReloadNginx() error {
+	available, _, _ := IsNginxAvailable()
+	if !available {
+		return nil
+	}
+
+	nginxCacheMu.RLock()
+	isDocker := nginxIsDocker
+	containerName := dockerContainerName
+	nginxCacheMu.RUnlock()
+
+	if isDocker {
+		if containerName == "" {
+			return fmt.Errorf("未找到 Nginx Docker 容器名称")
+		}
+		out, err := exec.Command("docker", "exec", containerName, "nginx", "-s", "reload").CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("Docker Nginx 重载失败: %s", strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	if err := exec.Command("systemctl", "reload", "nginx").Run(); err != nil {
+		if err2 := exec.Command("nginx", "-s", "reload").Run(); err2 != nil {
+			return fmt.Errorf("Nginx 重载失败")
+		}
+	}
+	return nil
 }
 
 // ConfigItem 表示 Nginx 配置项
@@ -57,6 +113,47 @@ func NewNginxConfigManager(filePath string) (*NginxConfigManager, error) {
 	return manager, nil
 }
 
+// parseConfigArgs 解析配置行，支持双引号和单引号字符串
+func parseConfigArgs(line string) []string {
+	var tokens []string
+	var current strings.Builder
+	inQuote := false
+	quoteChar := byte(0)
+
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if inQuote {
+			if ch == quoteChar {
+				inQuote = false
+				quoteChar = 0
+			} else {
+				current.WriteByte(ch)
+			}
+		} else {
+			switch ch {
+			case '"', '\'':
+				if current.Len() > 0 {
+					tokens = append(tokens, current.String())
+					current.Reset()
+				}
+				inQuote = true
+				quoteChar = ch
+			case ' ', '\t':
+				if current.Len() > 0 {
+					tokens = append(tokens, current.String())
+					current.Reset()
+				}
+			default:
+				current.WriteByte(ch)
+			}
+		}
+	}
+	if current.Len() > 0 {
+		tokens = append(tokens, current.String())
+	}
+	return tokens
+}
+
 // loadConfig 从文件中加载配置
 func (m *NginxConfigManager) loadConfig() error {
 	file, err := os.Open(m.FilePath)
@@ -76,7 +173,7 @@ func (m *NginxConfigManager) loadConfig() error {
         }
 
         if strings.HasSuffix(line, "{") {
-            parts := strings.Fields(strings.TrimRight(line, "{"))
+            parts := parseConfigArgs(strings.TrimRight(line, "{"))
             if len(parts) == 0 {
                 continue // 跳过空行或无效行
             }
@@ -107,7 +204,7 @@ func (m *NginxConfigManager) loadConfig() error {
                 continue
             }
         } else {
-            parts := strings.Fields(line)
+            parts := parseConfigArgs(line)
             if len(parts) == 0 {
                 continue // 跳过空行或无效行
             }
@@ -196,7 +293,7 @@ func (m *NginxConfigManager) SaveConfig() error {
         return fmt.Errorf("创建目录失败: %w", err)
     }
 	
-	file, err := os.Create(m.FilePath)
+	file, err := os.OpenFile(m.FilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}
@@ -204,36 +301,42 @@ func (m *NginxConfigManager) SaveConfig() error {
 
 	writer := bufio.NewWriter(file)
 	writeConfigItems(writer, m.Config, 0)
-	
+
 	if err := writer.Flush(); err != nil {
-        return fmt.Errorf("刷新缓冲区失败: %w", err)
-    }
-    
-    // 关闭文件后再修改权限（某些系统可能需要先关闭）
-    if err := file.Close(); err != nil {
-        return fmt.Errorf("关闭文件失败: %w", err)
-    }
-    
-    // 修改文件权限
-    if err := os.Chmod(m.FilePath, 0644); err != nil {
-        return fmt.Errorf("设置文件权限失败: %w", err)
-    }
-    
-    return nil
+		return fmt.Errorf("刷新缓冲区失败: %w", err)
+	}
+
+	return nil
+}
+
+// quoteArg wraps an argument in double quotes if it contains spaces
+func quoteArg(arg string) string {
+	if strings.Contains(arg, " ") {
+		return "\"" + arg + "\""
+	}
+	return arg
+}
+
+// joinArgs joins config item arguments, quoting any that contain spaces
+func joinArgs(args []string) string {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = quoteArg(a)
+	}
+	return strings.Join(quoted, " ")
 }
 
 // writeConfigItems 递归写入配置项
 func writeConfigItems(writer *bufio.Writer, items []ConfigItem, indent int) {
 	for _, item := range items {
 		indentStr := strings.Repeat("  ", indent)
-		line := fmt.Sprintf("%s%s %s;", indentStr, item.Directive, strings.Join(item.Args, " "))
+		argsStr := joinArgs(item.Args)
 		if len(item.Block) > 0 {
-			line = fmt.Sprintf("%s%s %s {", indentStr, item.Directive, strings.Join(item.Args, " "))
-			fmt.Fprintln(writer, line)
+			fmt.Fprintf(writer, "%s%s %s {\n", indentStr, item.Directive, argsStr)
 			writeConfigItems(writer, item.Block, indent+1)
 			fmt.Fprintf(writer, "%s}\n", indentStr)
 		} else {
-			fmt.Fprintln(writer, line)
+			fmt.Fprintf(writer, "%s%s %s;\n", indentStr, item.Directive, argsStr)
 		}
 	}
 }
@@ -305,21 +408,28 @@ func checkDockerNginx() (hostDir, containerDir string, err error) {
 
 	// 检查运行中的Nginx容器
 	cmd := exec.Command("docker", "ps", "--filter", "ancestor=nginx", "--format", "{{.Names}}")
-	output, err := cmd.CombinedOutput()
+	output, err := cmd.Output()
 	if err != nil {
 		return "", "", fmt.Errorf("failed to check running containers: %v", err)
 	}
 
 	containerNames := strings.Fields(string(output))
-	
+
+	if len(containerNames) > 0 {
+		dockerContainerName = containerNames[0]
+	}
+
 	// 检查所有容器（包括停止的）
 	if len(containerNames) == 0 {
 		cmd = exec.Command("docker", "ps", "-a", "--filter", "ancestor=nginx", "--format", "{{.Names}}")
-		output, err := cmd.CombinedOutput()
+		output, err := cmd.Output()
 		if err != nil || len(strings.TrimSpace(string(output))) == 0 {
 			return "", "", fmt.Errorf("no nginx containers found")
 		}
 		containerNames = strings.Fields(string(output))
+		if len(containerNames) > 0 {
+			dockerContainerName = containerNames[0]
+		}
 	}
 
 	if len(containerNames) == 0 {
@@ -336,7 +446,7 @@ func checkDockerNginx() (hostDir, containerDir string, err error) {
 	// 检查配置目录挂载情况，使用第一个找到的容器名称
 	cmd = exec.Command("docker", "inspect", "--format", 
 		fmt.Sprintf("{{range .Mounts}}{{if eq .Destination \"%s\"}}{{.Source}}{{end}}{{end}}", containerDirs[0]), containerNames[0])
-	output, err = cmd.CombinedOutput()
+	output, err = cmd.Output()
 	hostPath := strings.TrimSpace(string(output))
 
 	if err == nil && hostPath != "" {

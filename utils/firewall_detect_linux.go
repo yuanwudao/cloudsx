@@ -60,29 +60,35 @@ func IsFirewallRunning() bool {
 }
 
 func StartFirewall() error {
-	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+	backend := DetectFirewall()
+	if backend == nil {
+		return fmt.Errorf("未找到可用的防火墙")
+	}
+	switch backend.Name() {
+	case "firewalld":
 		exec.Command("systemctl", "start", "firewalld").Run()
 		exec.Command("systemctl", "enable", "firewalld").Run()
 		return nil
-	}
-	if _, err := exec.LookPath("ufw"); err == nil {
+	case "ufw":
 		return exec.Command("ufw", "--force", "enable").Run()
-	}
-	if _, err := exec.LookPath("iptables"); err == nil {
+	case "iptables":
 		return startIptables()
 	}
 	return fmt.Errorf("未找到可用的防火墙")
 }
 
 func StopFirewall() error {
-	if _, err := exec.LookPath("firewall-cmd"); err == nil {
+	backend := DetectFirewall()
+	if backend == nil {
+		return fmt.Errorf("未找到可用的防火墙")
+	}
+	switch backend.Name() {
+	case "firewalld":
 		exec.Command("systemctl", "stop", "firewalld").Run()
 		return nil
-	}
-	if _, err := exec.LookPath("ufw"); err == nil {
+	case "ufw":
 		return exec.Command("ufw", "--force", "disable").Run()
-	}
-	if _, err := exec.LookPath("iptables"); err == nil {
+	case "iptables":
 		return stopIptables()
 	}
 	return fmt.Errorf("未找到可用的防火墙")
@@ -112,12 +118,10 @@ func startIptables() error {
 }
 
 func stopIptables() error {
-	exec.Command("iptables", "-F").Run()
-	exec.Command("iptables", "-X").Run()
-	exec.Command("sh", "-c", "iptables -t nat -F").Run()
-	exec.Command("sh", "-c", "iptables -t mangle -F").Run()
+	// Only flush INPUT and OUTPUT chains, preserve FORWARD and custom chains (Docker etc.)
+	exec.Command("iptables", "-F", "INPUT").Run()
+	exec.Command("iptables", "-F", "OUTPUT").Run()
 	exec.Command("sh", "-c", "iptables -P INPUT ACCEPT").Run()
-	exec.Command("sh", "-c", "iptables -P FORWARD ACCEPT").Run()
 	exec.Command("sh", "-c", "iptables -P OUTPUT ACCEPT").Run()
 
 	out, _ := exec.Command("sh", "-c", ". /etc/os-release && echo $ID").Output()
@@ -127,9 +131,11 @@ func stopIptables() error {
 	case "centos", "rhel", "fedora":
 		exec.Command("sh", "-c", "iptables-save > /etc/sysconfig/iptables").Run()
 		exec.Command("systemctl", "stop", "iptables").Run()
+		exec.Command("systemctl", "disable", "iptables").Run()
 	case "ubuntu", "debian":
 		exec.Command("sh", "-c", "mkdir -p /etc/iptables && iptables-save > /etc/iptables/rules.v4").Run()
 		exec.Command("systemctl", "stop", "netfilter-persistent").Run()
+		exec.Command("systemctl", "disable", "netfilter-persistent").Run()
 	}
 	return nil
 }

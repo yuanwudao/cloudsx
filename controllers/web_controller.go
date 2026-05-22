@@ -1,447 +1,289 @@
 package controllers
 
 import (
-    "net/http"
-    "strconv"
-	"path/filepath"
+	"fmt"
+	"net/http"
 	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 
-    "github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin"
 
-	"github.com/nabin13862715183/cloudsx/utils"
 	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/nabin13862715183/cloudsx/utils"
 )
 
 type ProxyItem struct {
-    Url   string `json:"url"`   // 转发路径
-    Proxy string `json:"proxy"` // 转发到的路径
+	Url   string `json:"url"`   // 转发路径
+	Proxy string `json:"proxy"` // 转发到的路径
 }
 
 // WebConfig 网站配置结构体，用于接收请求参数
 type WebConfig struct {
-	Type 			string   	`json:"type" default:"nginx"` // 监听端口
-	Domain     		[]string   	`json:"domain" binding:"required"` // 网站域名
-	Port 			string   	`json:"port" default:"80"` // 监听端口
-	RootDir    		string   	`json:"root" binding:"required"` // 网站根目录
-	AccessLog   	string   	`json:"access_log" default:"off"` // 日志配置
-	Ipv6   			bool   		`json:"ipv6" default:"false"` // ipv6
-	HTTPS   		bool   		`json:"https" default:"false"` // 是否开启https
-	SSLPort 		string   	`json:"ssl_port" default:"443"` // 监听端口
-	ImageCacheTime 	string   	`json:"image_cache_time" default:"30"` // 图片缓存时间，单位天
-	JsCssTime 		string   	`json:"js_css_time" default:"12"` // js/css文件缓存时间，单位小时
-	HomePage 		[]string 	`json:"home" binding:"required"` // 首页文件
-	WellKnownRule 	string 		`json:"well_known" default:"all"` // SSL证书验证目录访问权限
-	WellKnownRoot 	string 		`json:"well_known_root" default:""` // SSL证书验证根目录路径
-	WellKnownCache 	string 		`json:"well_known_cache" default:"10"` // SSL证书目录缓存时间，单位分钟
-	WellKnownProxy 	string 		`json:"well_known_proxy" default:""` // SSL证书目录转发路径
-	WellKnownAllow 	[]string 	`json:"well_known_allow_ips"` // 允许SSL证书访问IP
-	IsViewEnv 		bool   		`json:"env" default:"false"` // 是否允许访问隐藏文件
-	AutoIndex 		bool   		`json:"autoindex" default:"false"` // 是否允许目录浏览
-	ProxyStatus 	bool   		`json:"proxy" default:"false"` // 是否全局转发
-	ProxyUrl 		string   	`json:"proxy_url" default:"/index.html"` // 全局转发路径
-	SSLCiphers 		string   	`json:"ssl_ciphers" default:"HIGH:!aNULL:!MD5"` // ssl/tls加密套件
-	SSLProtocols 	[]string 	`json:"ssl_protocols" default:"TLSv1,TLSv1.1,TLSv1.2"` // 首页文件
-	PublicCertPath 	string   	`json:"public_cert" default:""` // 公钥路径
-	PrivateCertPath string   	`json:"private_cert" default:""` // 私钥路径
-	ForceHTTPS   	bool   		`json:"ssl_force" default:"false"` // 是否强制https
-	UrlProxy 		[]ProxyItem `json:"url_proxy"` // 路径转发
+	Type           string     `json:"type" default:"nginx"`
+	Domain         []string   `json:"domain" binding:"required"`
+	Port           string     `json:"port" default:"80"`
+	RootDir        string     `json:"root" binding:"required"`
+	AccessLog      string     `json:"access_log" default:"off"`
+	Ipv6           bool       `json:"ipv6" default:"false"`
+	HTTPS          bool       `json:"https" default:"false"`
+	SSLPort        string     `json:"ssl_port" default:"443"`
+	ImageCacheTime string     `json:"image_cache_time" default:"30"`
+	JsCssTime      string     `json:"js_css_time" default:"12"`
+	HomePage       []string   `json:"home" binding:"required"`
+	WellKnownRule  string     `json:"well_known" default:"all"`
+	WellKnownRoot  string     `json:"well_known_root" default:""`
+	WellKnownCache string     `json:"well_known_cache" default:"10"`
+	WellKnownProxy string     `json:"well_known_proxy" default:""`
+	WellKnownAllow []string   `json:"well_known_allow_ips"`
+	IsViewEnv      bool       `json:"env" default:"false"`
+	AutoIndex      bool       `json:"autoindex" default:"false"`
+	ProxyStatus    bool       `json:"proxy" default:"false"`
+	ProxyUrl       string     `json:"proxy_url" default:"/index.html"`
+	SSLCiphers     string     `json:"ssl_ciphers" default:"HIGH:!aNULL:!MD5"`
+	SSLProtocols   []string   `json:"ssl_protocols" default:"TLSv1,TLSv1.1,TLSv1.2"`
+	PublicCertPath string     `json:"public_cert" default:""`
+	PrivateCertPath string    `json:"private_cert" default:""`
+	ForceHTTPS     bool       `json:"ssl_force" default:"false"`
+	UrlProxy       []ProxyItem `json:"url_proxy"`
 }
 
 // WebController 网站控制器
 type WebController struct {}
 
-// NewCrontabController 创建网站控制器实例
+// NewWebController 创建网站控制器实例
 func NewWebController() *WebController {
-    return &WebController{}
+	return &WebController{}
 }
 
-// 格式化配置项
-func formatNginxConfigItem(webConfig WebConfig) (server, ssl utils.ConfigItem) {
-	serverBlock := utils.ConfigItem{
-		Directive: 	"server",
-		Args:      	[]string{},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "listen", 
-				Args: []string{webConfig.Port},
-			},
-		},
-	}
+// isAllowedConfigPath validates that the given path is within allowed directories.
+func isAllowedConfigPath(path string) bool {
+	cleaned := filepath.Clean(path)
 
-	if webConfig.Ipv6 {
-		serverBlock.Block = append(serverBlock.Block, utils.ConfigItem{
-			Directive: "listen",
-			Args:      []string{"[::]:" + webConfig.Port},
-		})
-	}
-
-	domainBlock := utils.ConfigItem{
-		Directive: "server_name",
-		Args:      webConfig.Domain,
-	}
-
-	homeBlock := utils.ConfigItem{
-		Directive: "index",
-		Args:      webConfig.HomePage,
-	}
-
-	rootBlock := utils.ConfigItem{
-		Directive: "root",
-		Args:      []string{webConfig.RootDir},
-	}
-
-	proxyBlock := utils.ConfigItem{
-		Directive: "try_files",
-		Args:      []string{"$uri","$uri/",webConfig.ProxyUrl},
-	}
-
-	imageCacheBlock := utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~",".*\\.(gif|jpg|jpeg|png|bmp|swf)$"},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "expires",
-				Args:      []string{webConfig.ImageCacheTime + "d"},
-			},
-		},
-	}
-	
-	jsCssBlock := utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~",".*\\.(js|css)?$"},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "expires",
-				Args:      []string{webConfig.JsCssTime + "h"},
-			},
-		},
-	}
-
-	serverBlock.Block = append(serverBlock.Block, domainBlock)
-	serverBlock.Block = append(serverBlock.Block, homeBlock)
-	serverBlock.Block = append(serverBlock.Block, rootBlock)
-
-	if webConfig.HTTPS && webConfig.ForceHTTPS {
-		serverBlock.Block = append(serverBlock.Block, utils.ConfigItem{
-			Directive: "return",
-			Args:      []string{"301", "https://$server_name$request_uri"},
-		})
-	}
-
-	if webConfig.ProxyStatus {
-		serverBlock.Block = append(serverBlock.Block, proxyBlock)
-	}
-
-	for _, item := range webConfig.UrlProxy {
-		serverBlock.Block = append(serverBlock.Block, utils.ConfigItem{
-			Directive: 	"location",
-			Args:      	[]string{item.Url},
-			Block: 		[]utils.ConfigItem{
-				{
-					Directive: "proxy_pass",
-					Args:      []string{item.Proxy},
-				},
-				{
-					Directive: "proxy_set_header",
-					Args:      []string{"Host","$host"},
-				},
-				{
-					Directive: "proxy_set_header",
-					Args:      []string{"X-Real-IP","$remote_addr"},
-				},
-				{
-					Directive: "proxy_set_header",
-					Args:      []string{"X-Forwarded-For","$proxy_add_x_forwarded_for"},
-				},
-				{
-					Directive: "proxy_set_header",
-					Args:      []string{"X-Forwarded-Proto","$scheme"},
-				},
-			},
-		})
-	}
-
-	serverBlock.Block = append(serverBlock.Block, imageCacheBlock)
-	serverBlock.Block = append(serverBlock.Block, jsCssBlock)
-
-	wellKnownRuleAllBlock := utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~","/.well-known"},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "allow",
-				Args:      []string{"all"},
-			},
-		},
-	}
-
-	wellKnownRuleRootBlock := utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~","/.well-known"},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "allow",
-				Args:      []string{"all"},
-			},
-			{
-				Directive: "root",
-				Args:      []string{webConfig.WellKnownRoot},
-			},
-		},
-	}
-
-	wellKnown := utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~","/.well-known"},
-		Block: 		[]utils.ConfigItem{},
-	}
-
-	for _, allow := range webConfig.WellKnownAllow {
-		wellKnown.Block = append(wellKnown.Block, utils.ConfigItem{
-			Directive: "allow",
-			Args:      []string{allow},
-		})
-	}
-
-	wellKnown.Block = append(wellKnown.Block, utils.ConfigItem{
-		Directive: "deny",
-		Args:      []string{"all"},
-	})
-
-	wellKnownRuleScriptBlock := utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~","/.well-known"},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "allow",
-				Args:      []string{"all"},
-			},
-			{
-				Directive: 	"location",
-				Args:      	[]string{"~*","\\.(php|php5|py|pl|sh|cgi|asp|aspx)$"},
-				Block:    	[]utils.ConfigItem{
-					{
-						Directive: "deny",
-						Args:      []string{"all"},
-					},
-					{
-						Directive: "return",
-						Args:      []string{"403"},
-					},
-				},
-			},
-		},
-	}
-
-	wellKnownRuleProxyBlock := utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~","/.well-known"},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "allow",
-				Args:      []string{"all"},
-			},
-			{
-				Directive: "proxy_pass",
-				Args:      []string{webConfig.WellKnownProxy},
-			},
-			{
-				Directive: "proxy_set_header",
-				Args:      []string{"Host","$host"},
-			},
-			{
-				Directive: "proxy_set_header",
-				Args:      []string{"X-Real-IP","$remote_addr"},
-			},
-			{
-				Directive: "proxy_set_header",
-				Args:      []string{"X-Forwarded-For","$proxy_add_x_forwarded_for"},
-			},
-			{
-				Directive: "proxy_set_header",
-				Args:      []string{"X-Forwarded-Proto","$scheme"},
-			},
-		},
-	}
-
-	wellKnownRuleDropBlock := utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~","/.well-known"},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "deny",
-				Args:      []string{"all"},
-			},
-		},
-	}
-
-	switch webConfig.WellKnownRule {
-		case "all":
-			serverBlock.Block = append(serverBlock.Block, wellKnownRuleAllBlock)
-		case "root":
-			serverBlock.Block = append(serverBlock.Block, wellKnownRuleRootBlock)
-		case "source":
-			serverBlock.Block = append(serverBlock.Block, wellKnown)
-		case "script":
-			serverBlock.Block = append(serverBlock.Block, wellKnownRuleScriptBlock)
-		case "proxy":
-			// proxy well-known rule: 透传，不额外添加规则块
-		case "cache":
-			serverBlock.Block = append(serverBlock.Block, wellKnownRuleProxyBlock)
-		case "drop":
-			serverBlock.Block = append(serverBlock.Block, wellKnownRuleDropBlock)
-	}
-
-	envView := []utils.ConfigItem{
-		{
-			Directive: "deny",
-			Args:      []string{"all"},
-		},
-	}
-
-	if webConfig.IsViewEnv {
-		envView = []utils.ConfigItem{
-			{
-				Directive: "allow",
-				Args:      []string{"all"},
-			},
+	// Check nginx config dir
+	_, nginxConfigDir, _ := utils.IsNginxAvailable()
+	if nginxConfigDir != "" {
+		prefix := filepath.Clean(nginxConfigDir) + string(os.PathSeparator)
+		if strings.HasPrefix(cleaned, prefix) || cleaned == filepath.Clean(nginxConfigDir) {
+			return true
 		}
 	}
 
-	serverBlock.Block = append(serverBlock.Block, utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~","/\\."},
-		Block: 		envView,
+	// Check data/web directory
+	cfg := config.Get()
+	if cfg != nil && cfg.Data != "" {
+		dataWebDir := filepath.Join(cfg.Data, "web")
+		prefix := filepath.Clean(dataWebDir) + string(os.PathSeparator)
+		if strings.HasPrefix(cleaned, prefix) || cleaned == filepath.Clean(dataWebDir) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// sanitizeFilename returns a safe filename, removing path traversal attempts.
+func sanitizeFilename(name string) string {
+	base := filepath.Base(name)
+	base = strings.ReplaceAll(base, "..", "")
+	if base == "" || base == "." {
+		return "unnamed"
+	}
+	return base
+}
+
+// searchConfigDirs 在所有允许的配置目录及其子目录中搜索 name.conf
+func searchConfigDirs(name string) (string, error) {
+	cfg := config.Get()
+	if cfg == nil || cfg.Data == "" {
+		return "", fmt.Errorf("配置未加载")
+	}
+
+	searchDirs := []string{}
+	_, nginxConfigDir, _ := utils.IsNginxAvailable()
+	if nginxConfigDir != "" {
+		searchDirs = append(searchDirs, nginxConfigDir)
+		if files, err := utils.ListFiles(nginxConfigDir); err == nil {
+			for _, f := range files {
+				fullPath := filepath.Join(nginxConfigDir, f.Name)
+				if info, err := os.Stat(fullPath); err == nil && info.IsDir() {
+					searchDirs = append(searchDirs, fullPath)
+				}
+			}
+		}
+	}
+	dataDir := filepath.Join(cfg.Data, "web")
+	if _, err := os.Stat(dataDir); err == nil {
+		searchDirs = append(searchDirs, dataDir)
+		if files, err := utils.ListFiles(dataDir); err == nil {
+			for _, f := range files {
+				fullPath := filepath.Join(dataDir, f.Name)
+				if info, err := os.Stat(fullPath); err == nil && info.IsDir() {
+					searchDirs = append(searchDirs, fullPath)
+				}
+			}
+		}
+	}
+
+	for _, dir := range searchDirs {
+		candidate := filepath.Join(dir, name+".conf")
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("未找到对应的配置文件")
+}
+
+// proxySetHeaders 返回标准的 proxy_set_header 配置项
+func proxySetHeaders() []utils.ConfigItem {
+	return []utils.ConfigItem{
+		{Directive: "proxy_set_header", Args: []string{"Host", "$host"}},
+		{Directive: "proxy_set_header", Args: []string{"X-Real-IP", "$remote_addr"}},
+		{Directive: "proxy_set_header", Args: []string{"X-Forwarded-For", "$proxy_add_x_forwarded_for"}},
+		{Directive: "proxy_set_header", Args: []string{"X-Forwarded-Proto", "$scheme"}},
+	}
+}
+
+// buildUrlProxyLocations 构建路径转发的 location 块
+func buildUrlProxyLocations(proxies []ProxyItem) []utils.ConfigItem {
+	items := make([]utils.ConfigItem, 0, len(proxies))
+	for _, p := range proxies {
+		block := append([]utils.ConfigItem{
+			{Directive: "proxy_pass", Args: []string{p.Proxy}},
+		}, proxySetHeaders()...)
+		items = append(items, utils.ConfigItem{
+			Directive: "location",
+			Args:      []string{p.Url},
+			Block:     block,
+		})
+	}
+	return items
+}
+
+// buildWellKnownBlock 根据规则构建 SSL 证书验证目录的 location 块
+func buildWellKnownBlock(cfg WebConfig) *utils.ConfigItem {
+	switch cfg.WellKnownRule {
+	case "all":
+		return &utils.ConfigItem{
+			Directive: "location", Args: []string{"~", "/.well-known"},
+			Block: []utils.ConfigItem{{Directive: "allow", Args: []string{"all"}}},
+		}
+	case "root":
+		return &utils.ConfigItem{
+			Directive: "location", Args: []string{"~", "/.well-known"},
+			Block: []utils.ConfigItem{
+				{Directive: "allow", Args: []string{"all"}},
+				{Directive: "root", Args: []string{cfg.WellKnownRoot}},
+			},
+		}
+	case "source":
+		block := []utils.ConfigItem{}
+		for _, ip := range cfg.WellKnownAllow {
+			block = append(block, utils.ConfigItem{Directive: "allow", Args: []string{ip}})
+		}
+		block = append(block, utils.ConfigItem{Directive: "deny", Args: []string{"all"}})
+		return &utils.ConfigItem{Directive: "location", Args: []string{"~", "/.well-known"}, Block: block}
+	case "script":
+		return &utils.ConfigItem{
+			Directive: "location", Args: []string{"~", "/.well-known"},
+			Block: []utils.ConfigItem{
+				{Directive: "allow", Args: []string{"all"}},
+				{Directive: "location", Args: []string{"~*", "\\.(php|php5|py|pl|sh|cgi|asp|aspx)$"},
+					Block: []utils.ConfigItem{
+						{Directive: "deny", Args: []string{"all"}},
+						{Directive: "return", Args: []string{"403"}},
+					}},
+			},
+		}
+	case "cache":
+		block := append([]utils.ConfigItem{
+			{Directive: "allow", Args: []string{"all"}},
+			{Directive: "proxy_pass", Args: []string{cfg.WellKnownProxy}},
+		}, proxySetHeaders()...)
+		return &utils.ConfigItem{Directive: "location", Args: []string{"~", "/.well-known"}, Block: block}
+	case "drop":
+		return &utils.ConfigItem{
+			Directive: "location", Args: []string{"~", "/.well-known"},
+			Block: []utils.ConfigItem{{Directive: "deny", Args: []string{"all"}}},
+		}
+	default:
+		return nil
+	}
+}
+
+// appendCommonBlocks 向 server block 追加公共配置（url_proxy、缓存、well-known、隐藏文件、autoindex、日志）
+func appendCommonBlocks(block *[]utils.ConfigItem, cfg WebConfig) {
+	*block = append(*block, buildUrlProxyLocations(cfg.UrlProxy)...)
+	*block = append(*block, utils.ConfigItem{
+		Directive: "location", Args: []string{"~", ".*\\.(gif|jpg|jpeg|png|bmp|swf)$"},
+		Block:     []utils.ConfigItem{{Directive: "expires", Args: []string{cfg.ImageCacheTime + "d"}}},
 	})
-
+	*block = append(*block, utils.ConfigItem{
+		Directive: "location", Args: []string{"~", ".*\\.(js|css)?$"},
+		Block:     []utils.ConfigItem{{Directive: "expires", Args: []string{cfg.JsCssTime + "h"}}},
+	})
+	if wk := buildWellKnownBlock(cfg); wk != nil {
+		*block = append(*block, *wk)
+	}
+	envBlock := []utils.ConfigItem{{Directive: "deny", Args: []string{"all"}}}
+	if cfg.IsViewEnv {
+		envBlock = []utils.ConfigItem{{Directive: "allow", Args: []string{"all"}}}
+	}
+	*block = append(*block, utils.ConfigItem{Directive: "location", Args: []string{"~", "/\\."}, Block: envBlock})
 	autoIndex := "off"
-
-	if webConfig.AutoIndex {
+	if cfg.AutoIndex {
 		autoIndex = "on"
 	}
+	*block = append(*block, utils.ConfigItem{Directive: "autoindex", Args: []string{autoIndex}})
+	*block = append(*block, utils.ConfigItem{Directive: "access_log", Args: []string{cfg.AccessLog}})
+}
 
-	serverBlock.Block = append(serverBlock.Block, utils.ConfigItem{
-		Directive: "autoindex",
-		Args:      []string{autoIndex},
-	})
+// formatNginxConfigItem 构建 HTTP 和 SSL server 块
+func formatNginxConfigItem(webConfig WebConfig) (server, ssl utils.ConfigItem) {
+	domainBlock := utils.ConfigItem{Directive: "server_name", Args: webConfig.Domain}
+	homeBlock := utils.ConfigItem{Directive: "index", Args: webConfig.HomePage}
+	rootBlock := utils.ConfigItem{Directive: "root", Args: []string{webConfig.RootDir}}
 
-	logBlock := utils.ConfigItem{
-		Directive: "access_log",
-		Args:      []string{webConfig.AccessLog},
+	// HTTP server block
+	serverBlock := utils.ConfigItem{
+		Directive: "server",
+		Block:     []utils.ConfigItem{{Directive: "listen", Args: []string{webConfig.Port}}},
 	}
-
-	serverBlock.Block = append(serverBlock.Block, logBlock)
-
-	sslBlock := utils.ConfigItem{
-		Directive: 	"server",
-		Args:      	[]string{},
-		Block: 		[]utils.ConfigItem{
-			{
-				Directive: "listen",
-				Args: []string{webConfig.SSLPort},
-			},
-		},
-	}
-
 	if webConfig.Ipv6 {
-		sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{
-			Directive: "listen",
-			Args:      []string{"[::]:" + webConfig.SSLPort},
-		})
+		serverBlock.Block = append(serverBlock.Block, utils.ConfigItem{Directive: "listen", Args: []string{"[::]:" + webConfig.Port}})
 	}
-
-	sslBlock.Block = append(sslBlock.Block, domainBlock)
-	sslBlock.Block = append(sslBlock.Block, homeBlock)
-	sslBlock.Block = append(sslBlock.Block, rootBlock)
-
+	serverBlock.Block = append(serverBlock.Block, domainBlock, homeBlock, rootBlock)
+	if webConfig.HTTPS && webConfig.ForceHTTPS {
+		serverBlock.Block = append(serverBlock.Block, utils.ConfigItem{Directive: "return", Args: []string{"301", "https://$server_name$request_uri"}})
+	}
 	if webConfig.ProxyStatus {
-		sslBlock.Block = append(sslBlock.Block, proxyBlock)
+		serverBlock.Block = append(serverBlock.Block, utils.ConfigItem{Directive: "try_files", Args: []string{"$uri", "$uri/", webConfig.ProxyUrl}})
 	}
+	appendCommonBlocks(&serverBlock.Block, webConfig)
 
-	sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{
-		Directive: "ssl_certificate",
-		Args:      []string{webConfig.PublicCertPath},
-	})
-
-	sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{
-		Directive: "ssl_certificate_key",
-		Args:      []string{webConfig.PrivateCertPath},
-	})
-
-	sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{
-		Directive: "ssl_protocols",
-		Args:      webConfig.SSLProtocols,
-	})
-
-	sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{
-		Directive: "ssl_ciphers",
-		Args:      []string{webConfig.SSLCiphers},
-	})
-	
-	for _, item := range webConfig.UrlProxy {
-		sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{
-			Directive: 	"location",
-			Args:      	[]string{item.Url},
-			Block: 		[]utils.ConfigItem{
-				{
-					Directive: "proxy_pass",
-					Args:      []string{item.Proxy},
-				},
-				{
-					Directive: "proxy_set_header",
-					Args:      []string{"Host","$host"},
-				},
-				{
-					Directive: "proxy_set_header",
-					Args:      []string{"X-Real-IP","$remote_addr"},
-				},
-				{
-					Directive: "proxy_set_header",
-					Args:      []string{"X-Forwarded-For","$proxy_add_x_forwarded_for"},
-				},
-				{
-					Directive: "proxy_set_header",
-					Args:      []string{"X-Forwarded-Proto","$scheme"},
-				},
-			},
-		})
+	// SSL server block
+	sslBlock := utils.ConfigItem{
+		Directive: "server",
+		Block:     []utils.ConfigItem{{Directive: "listen", Args: []string{webConfig.SSLPort}}},
 	}
-
-	sslBlock.Block = append(sslBlock.Block, imageCacheBlock)
-	sslBlock.Block = append(sslBlock.Block, jsCssBlock)
-
-	switch webConfig.WellKnownRule {
-		case "all":
-			sslBlock.Block = append(sslBlock.Block, wellKnownRuleAllBlock)
-		case "root":
-			sslBlock.Block = append(sslBlock.Block, wellKnownRuleRootBlock)
-		case "source":
-			sslBlock.Block = append(sslBlock.Block, wellKnown)
-		case "script":
-			sslBlock.Block = append(sslBlock.Block, wellKnownRuleScriptBlock)
-		case "proxy":
-			// proxy well-known rule: 透传，不额外添加规则块
-		case "cache":
-			sslBlock.Block = append(sslBlock.Block, wellKnownRuleProxyBlock)
-		case "drop":
-			sslBlock.Block = append(sslBlock.Block, wellKnownRuleDropBlock)
+	if webConfig.Ipv6 {
+		sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{Directive: "listen", Args: []string{"[::]:" + webConfig.SSLPort}})
 	}
+	sslBlock.Block = append(sslBlock.Block, domainBlock, homeBlock, rootBlock)
+	if webConfig.ProxyStatus {
+		sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{Directive: "try_files", Args: []string{"$uri", "$uri/", webConfig.ProxyUrl}})
+	}
+	sslBlock.Block = append(sslBlock.Block,
+		utils.ConfigItem{Directive: "ssl_certificate", Args: []string{webConfig.PublicCertPath}},
+		utils.ConfigItem{Directive: "ssl_certificate_key", Args: []string{webConfig.PrivateCertPath}},
+		utils.ConfigItem{Directive: "ssl_protocols", Args: webConfig.SSLProtocols},
+		utils.ConfigItem{Directive: "ssl_ciphers", Args: []string{webConfig.SSLCiphers}},
+	)
+	appendCommonBlocks(&sslBlock.Block, webConfig)
 
-	sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{
-		Directive: 	"location",
-		Args:      	[]string{"~","/\\."},
-		Block: 		envView,
-	})
-
-	sslBlock.Block = append(sslBlock.Block, utils.ConfigItem{
-		Directive: "autoindex",
-		Args:      []string{autoIndex},
-	})
-	
-	sslBlock.Block = append(sslBlock.Block, logBlock)
-
-	return serverBlock,sslBlock
+	return serverBlock, sslBlock
 }
 
 // ListWebs 列出所有网站
@@ -453,10 +295,10 @@ func (fc *WebController) ListWebs(c *gin.Context) {
 	}
 
 	page, err := strconv.Atoi(pageStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的页码（必须为数字）"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的页码（必须为数字）"})
+		return
+	}
 
 	sizeStr := c.Query("size")
 
@@ -466,9 +308,9 @@ func (fc *WebController) ListWebs(c *gin.Context) {
 
 	size, err := strconv.Atoi(sizeStr)
 	if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "无效的长度（必须为数字）"})
-        return
-    }
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的长度（必须为数字）"})
+		return
+	}
 
 	webType := "nginx"
 	available, configDir, _ := utils.IsNginxAvailable()
@@ -495,12 +337,12 @@ func (fc *WebController) ListWebs(c *gin.Context) {
 			}
 		}
 	}
-	
+
 	result, err := utils.ListFiles(configDir)
 	if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-        return
-    }
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	var items []map[string]string
 	for _, value := range result {
@@ -514,23 +356,27 @@ func (fc *WebController) ListWebs(c *gin.Context) {
 			for _, web := range configList {
 				items = append(items, map[string]string{
 					"type": value.Name,
-					"name": strings.Replace(web.Name, ".conf", "", 1),
+					"name": strings.TrimSuffix(web.Name, ".conf"),
 					"path": filepath.Join(configDir, value.Name, web.Name),
 				})
 			}
 		}else{
 			items = append(items, map[string]string{
 				"type": webType,
-				"name": strings.Replace(value.Name, ".conf", "", 1),
+				"name": strings.TrimSuffix(value.Name, ".conf"),
 				"path": filepath.Join(configDir, value.Name),
 			})
 		}
-    }
+	}
+
+		sort.Slice(items, func(i, j int) bool {
+			return items[i]["name"] < items[j]["name"]
+		})
 
 	var itemWeb []map[string]string
 	start := (page - 1) * size
 	end := start + size
-	if start > len(result) {
+	if start > len(items) {
 		itemWeb = []map[string]string{}
 	} else if end > len(items) {
 		itemWeb = items[start:]
@@ -555,9 +401,14 @@ func (fc *WebController) AddWeb(c *gin.Context) {
 		return
 	}
 
+	if webConfig.Type != "nginx" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "不支持的服务类型"})
+		return
+	}
+
 	configDir := ""
 		var available bool
-	
+
 	if webConfig.Type == "nginx" {
 		available, configDir, _ = utils.IsNginxAvailable()
 		if !available {
@@ -584,7 +435,7 @@ func (fc *WebController) AddWeb(c *gin.Context) {
 		}
 	}
 
-	configFile := filepath.Join(configDir, webConfig.Domain[0] + ".conf")
+	configFile := filepath.Join(configDir, sanitizeFilename(webConfig.Domain[0]) + ".conf")
 	if _, err := os.Stat(configFile); err == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "此域名网站已存在"})
 		return
@@ -604,9 +455,14 @@ func (fc *WebController) AddWeb(c *gin.Context) {
 	if webConfig.HTTPS {
 		manager.AddConfigItem(sslConfig)
 	}
-	
+
 	if err := manager.SaveConfig(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error":  "保存配置失败: " + err.Error()})
+		return
+	}
+
+	if err := utils.ReloadNginx(); err != nil {
+		c.JSON(http.StatusOK, gin.H{"warning": "配置已保存，但重载Nginx失败: " + err.Error()})
 		return
 	}
 
@@ -615,86 +471,119 @@ func (fc *WebController) AddWeb(c *gin.Context) {
 
 // DeleteWeb 删除一个网站
 func (fc *WebController) DeleteWeb(c *gin.Context) {
-	available, _, _ := utils.IsNginxAvailable()
-	if !available {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Nginx 未安装"})
+	name := c.Param("name")
+	configPath := c.Query("path")
+
+	if configPath == "" {
+		path, err := searchConfigDirs(name)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		configPath = path}
+
+	if err := os.Remove(configPath); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除配置文件失败: " + err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"msg": "功能开发中"})
+
+	if err := utils.ReloadNginx(); err != nil {
+		c.JSON(http.StatusOK, gin.H{"warning": "配置已删除，但重载Nginx失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{})
 }
 
 // UpdateWeb 更新一个网站
 func (fc *WebController) UpdateWeb(c *gin.Context) {
-	available, _, _ := utils.IsNginxAvailable()
-	if !available {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Nginx 未安装"})
+	name := c.Param("name")
+	configPath := c.Query("path")
+
+	var webConfig WebConfig
+	if err := c.ShouldBindJSON(&webConfig); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数验证失败: " + err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"msg": "功能开发中"})
+
+	if configPath == "" {
+		path, err := searchConfigDirs(name)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+			return
+		}
+		configPath = path
+	} else {
+		if !isAllowedConfigPath(configPath) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "非法的配置文件路径"})
+			return
+		}
+	}
+
+	// Rebuild the config file
+	manager := &utils.NginxConfigManager{
+		FilePath: configPath,
+		Config:   []utils.ConfigItem{},
+	}
+
+	serverConfig, sslConfig := formatNginxConfigItem(webConfig)
+	manager.AddConfigItem(serverConfig)
+	if webConfig.HTTPS {
+		manager.AddConfigItem(sslConfig)
+	}
+
+	if err := manager.SaveConfig(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存配置失败: " + err.Error()})
+		return
+	}
+
+	if err := utils.ReloadNginx(); err != nil {
+		c.JSON(http.StatusOK, gin.H{"warning": "配置已保存，但重载Nginx失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{})
 }
 
 // WebInfo 获取网站信息
 func (fc *WebController) WebInfo(c *gin.Context) {
 	name := c.Param("name")
-	cfg := config.Get()
+	configPath := c.Query("path")
 
-	if cfg == nil || cfg.Data == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "配置未加载或数据目录字段为空"})
+	// If path is provided directly, use it
+	if configPath != "" {
+		if !isAllowedConfigPath(configPath) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "非法的配置文件路径"})
+			return
+		}
+		if _, err := os.Stat(configPath); err != nil {
+			if os.IsNotExist(err) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "未找到对应的配置文件"})
+			} else {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "读取配置文件失败: " + err.Error()})
+			}
+			return
+		}
+		manager, err := utils.NewNginxConfigManager(configPath)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "解析配置文件失败: " + err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, manager)
 		return
 	}
 
-	configDir := filepath.Join(cfg.Data, "web")
-
-	if _, err := os.Stat(configDir); os.IsNotExist(err) {
-        if err := os.MkdirAll(configDir, 0755); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "读取配置目录失败：" + err.Error()})
-            return
-        }
-    }
-	
-	result, err := utils.ListFiles(configDir)
+	path, err := searchConfigDirs(name)
 	if err != nil {
-        c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
-        return
-    }
-
-	var item map[string]string
-	for _, value := range result {
-        configList, err := utils.ListFiles(filepath.Join(configDir, value.Name))
-		if err != nil {
-            c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
-            return
-        }
-
-		for _, web := range configList {
-            if name == strings.Replace(web.Name, ".conf", "", 1) {
-				item = map[string]string{
-					"type": value.Name,
-					"name": strings.Replace(web.Name, ".conf", "", 1),
-					"path": filepath.Join(configDir, value.Name, web.Name),
-				}
-
-				break
-			}
-        }
-    }
-
-	if item == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "未找到对应的配置文件"})
-        return
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
 	}
-
-	var nginxManager *utils.NginxConfigManager
-
-	if item["type"] == "nginx" {
-		nginxManager, err = utils.NewNginxConfigManager(item["path"])
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
-			return
-		}
+	manager, err := utils.NewNginxConfigManager(path)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "解析配置文件失败: " + err.Error()})
+		return
 	}
-	
-	c.JSON(http.StatusOK, nginxManager)
+	c.JSON(http.StatusOK, manager)
 }
 
 // 获取nginx的安装状态

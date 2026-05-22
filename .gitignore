@@ -9,4 +9,4 @@ cloudsx.exe
 cloudsx-*.tar.gz
 output
 .claude
-version.json
+/cloudsx-*

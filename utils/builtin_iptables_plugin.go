@@ -72,6 +72,14 @@ func EnsureBuiltinIptablesPlugin() error {
 }
 
 func isIptablesRunning() bool {
+	// Check systemd services first
+	if exec.Command("systemctl", "is-active", "--quiet", "iptables").Run() == nil {
+		return true
+	}
+	if exec.Command("systemctl", "is-active", "--quiet", "netfilter-persistent").Run() == nil {
+		return true
+	}
+	// Fallback for non-systemd: check if there are actual filter rules beyond defaults
 	out, err := exec.Command("iptables", "-S").Output()
 	if err != nil {
 		return false

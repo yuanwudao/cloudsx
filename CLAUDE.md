@@ -35,7 +35,7 @@ Go + Gin server management panel (v0.14.2). All user-facing strings are in Chine
 
 - **Auth:** JWT HS256, 12h expiry, in-memory token blacklist (lost on restart). `AuthMiddleware` in `router_registry.go` extracts Bearer token, sets `user_id` in context.
 - **Password hashing:** MD5(password + salt) for app users, bcrypt for FTP users.
-- **Monitoring:** Background goroutine collects CPU/memory/disk/network/IO via gopsutil every 5 seconds, auto-cleans data older than 3 months.
+- **Monitoring:** Background goroutine collects CPU/memory/disk/network/IO via gopsutil every 5 seconds, ring buffer holds ~30 days of data. Supports configurable alert thresholds (CPU, memory, disk per partition, TCP connections) with cooldown, webhook notifications, and gzip-compressed persistence to disk.
 - **Web serving:** If `web` config is set, registers `/{web_prefix}/*any` catch-all route that serves `web/` directory with SPA fallback to `index.html`.
 - **Database:** Default SQLite (`cloudsx.db`). The database management feature supports connecting to external MySQL, PostgreSQL, and remote SQLite instances.
 - **Updates:** Downloads tar.gz from external CDN, extracts, replaces binary, restarts via `syscall.Exec`.

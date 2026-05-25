@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -109,13 +110,24 @@ func main() {
 		routers.InitRoutes(engine, db, monitorModel)
 
 		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		go startMonitorTicker(ctx, monitorModel, port)
-		go startLogCleanup(ctx, db)
+
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			startMonitorTicker(ctx, monitorModel, port)
+		}()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			startLogCleanup(ctx, db)
+		}()
 
 	if err := engine.Run(":" + port); err != nil {
 		utils.PrintRed("启动服务器失败: %v", err)
 	}
+	cancel()  // 通知goroutine停止
+	wg.Wait() // 等待数据刷盘完成
 }
 
 func connectDB() (*gorm.DB, error) {
@@ -194,19 +206,50 @@ func startMonitorTicker(ctx context.Context, monitor *models.MonitorModel, port 
 	defer ticker.Stop()
 	saveCounter := 0
 
+	// inflight标记：确保同一时刻只有一个Save()在运行，
+	// 防止gopsutil内部全局状态的数据竞争
+	var inflight chan struct{}
+
 	for {
 		select {
 		case <-ctx.Done():
+			// 等待正在执行的采集完成后再刷盘
+			if inflight != nil {
+				<-inflight
+			}
 			if err := monitor.SaveToFile(monitorPath); err != nil {
 				log.Printf("关闭时保存监控数据失败: %v", err)
 			}
 			return
 		case <-ticker.C:
-			_, err := monitor.Save()
-			if err != nil {
-				utils.PrintRed("监控数据采集失败: %v", err)
+			// 上次采集未完成则跳过本轮，防止并发cpu.Percent调用
+			if inflight != nil {
+				select {
+				case <-inflight:
+					inflight = nil
+				default:
+					continue
+				}
+			}
+			inflight = make(chan struct{})
+			go func(done chan struct{}) {
+				defer close(done)
+				_, err := monitor.Save()
+				if err != nil {
+					utils.PrintRed("监控数据采集失败: %v", err)
+				}
+			}(inflight)
+			select {
+			case <-inflight:
+			case <-time.After(4 * time.Second):
+				utils.PrintRed("监控数据采集超时")
+				continue
 			}
 			saveCounter++
+			// 每30秒刷新一次进程列表（每6个采集周期）
+			if saveCounter%6 == 0 {
+				// TODO: re-enable when RefreshTopProcesses is available
+			}
 			if saveCounter%60 == 0 {
 				if err := monitor.SaveToFile(monitorPath); err != nil {
 					log.Printf("保存监控数据失败: %v", err)

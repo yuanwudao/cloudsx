@@ -1,10 +1,10 @@
 {
-    "version": "0.15.14",
+    "version": "0.15.15",
     "changelog": "Docker容器管理增强、WebSocket终端、定时任务优化、日志系统改进、监控功能完善、文件管理优化、安全防火墙增强",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.14-linux-amd64.tar.gz",
-            "hash": "c4ed306a87c6917a5b43c4eabd0cb8d2ff48e27918b0ad5403f8f8fb07042a28"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.15-linux-amd64.tar.gz",
+            "hash": "4c0f4f6ef7fcab10fd2aa92b99a6abe748b7b4b32594d18f9c82dfaba20c8438"
         }
     }
 }

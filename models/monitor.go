@@ -262,6 +262,31 @@ func isVirtualInterface(name string) bool {
 func isLoopDevice(name string) bool {
 	return strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "sr")
 }
+// countTCPStates 解析/proc/net/tcp统计TCP连接状态（仅Linux）
+func countTCPStates() (established, timeWait, closeWait int) {
+	for _, path := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(data), "\n")
+		for _, line := range lines[1:] {
+			fields := strings.Fields(line)
+			if len(fields) < 4 {
+				continue
+			}
+			switch fields[3] {
+			case "01":
+				established++
+			case "06":
+				timeWait++
+			case "08":
+				closeWait++
+			}
+		}
+	}
+	return
+}
 
 // Warmup 预热CPU采集器
 func (m *MonitorModel) Warmup() {
@@ -476,21 +501,12 @@ func (m *MonitorModel) CollectSystemMetrics() (*Monitor, error) {
 		}
 	}
 
-	// TCP连接状态
-	conns, err := net.Connections("tcp")
-	if err != nil {
-		log.Printf("[Monitor] 获取TCP连接状态失败: %v", err)
-	} else {
-		for _, c := range conns {
-			switch c.Status {
-			case "ESTABLISHED":
-				metrics.TCPConnsEstablished++
-			case "TIME_WAIT":
-				metrics.TCPConnsTimeWait++
-			case "CLOSE_WAIT":
-				metrics.TCPConnsCloseWait++
-			}
-		}
+	// TCP连接状态（直接解析/proc/net/tcp，比net.Connections遍历所有FD高效数个数量级）
+	if runtime.GOOS == "linux" {
+		est, tw, cw := countTCPStates()
+		metrics.TCPConnsEstablished = est
+		metrics.TCPConnsTimeWait = tw
+		metrics.TCPConnsCloseWait = cw
 	}
 
 	// 进程数（复用GetSystemInfo缓存）

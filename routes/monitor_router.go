@@ -15,7 +15,7 @@ func SetupMonitorRouter(r *gin.RouterGroup, controller *controllers.MonitorContr
 		monitorGroup.GET("/processes", controller.GetTopProcesses)     // 获取Top进程
 		monitorGroup.GET("/export", controller.ExportMonitorCSV)        // 导出CSV
 		monitorGroup.GET("/alerts", controller.GetAlerts)              // 获取告警历史
-		monitorGroup.GET("/alert_config", controller.GetAlertConfig)   // 获取告警阈值
+monitorGroup.GET("/alert_config", controller.GetAlertConfig)   // 获取告警阈值
 		monitorGroup.POST("/alert_config", controller.SetAlertConfig)  // 设置告警阈值
 	}
 }

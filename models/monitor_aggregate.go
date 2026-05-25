@@ -6,7 +6,7 @@ import (
 
 // sampleDown 如果数据点过多则均匀采样，跳过重复索引
 func sampleDown(data []*Monitor, max int) []*Monitor {
-	if len(data) <= max {
+	if len(data) <= max || max <= 1 {
 		return data
 	}
 	result := make([]*Monitor, 0, max)

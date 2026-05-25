@@ -8,19 +8,31 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
 const defaultUpdateURL = "https://www.yuanwudao.cn/files/public/cloudsx/version.json"
 
 // ConfigController 配置控制器
-type ConfigController struct{}
+type ConfigController struct {
+	db *gorm.DB
+}
 
 // NewConfigController 创建配置控制器实例
-func NewConfigController() *ConfigController {
-	return &ConfigController{}
+func NewConfigController(db *gorm.DB) *ConfigController {
+	return &ConfigController{db: db}
+}
+
+func (uc *ConfigController) writeAuditLog(c *gin.Context, content string) {
+	userID, err := utils.GetCurrentUID(c)
+	if err != nil {
+		return
+	}
+	_ = models.CreateLogAdmin(uc.db, userID, content)
 }
 
 // GetConfig 获取配置信息
@@ -74,6 +86,8 @@ func (uc *ConfigController) SetConfig(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存配置失败"})
 		return
 	}
+
+	uc.writeAuditLog(c, "更新了系统配置")
 
 	c.JSON(http.StatusOK, gin.H{
 		"updated":  updated,
@@ -152,6 +166,8 @@ func (uc *ConfigController) AppUpdate(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+
+	uc.writeAuditLog(c, "更新了系统版本")
 
 	c.JSON(http.StatusOK, gin.H{})
 

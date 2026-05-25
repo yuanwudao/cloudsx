@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -21,6 +23,207 @@ type Task struct {
 type TaskListResult struct {
 	Total int    `json:"total"`
 	List  []Task `json:"list"`
+}
+
+var taskNameRegex = regexp.MustCompile(`^[a-zA-Z0-9_]{1,64}$`)
+
+// ValidateTaskName 校验任务名称：仅允许字母、数字、下划线，长度1-64
+func ValidateTaskName(name string) error {
+	if name == "" {
+		return fmt.Errorf("任务名称不能为空")
+	}
+	if !taskNameRegex.MatchString(name) {
+		return fmt.Errorf("任务名称仅支持英文字母、数字和下划线，且长度不超过64")
+	}
+	return nil
+}
+
+// validateCronField 校验单个cron字段的合法性
+func validateCronField(field string, min, max int) bool {
+	if field == "*" {
+		return true
+	}
+
+	if strings.Contains(field, "/") {
+		parts := strings.SplitN(field, "/", 2)
+		base := parts[0]
+		stepStr := parts[1]
+		step, err := strconv.Atoi(stepStr)
+		if err != nil || step <= 0 {
+			return false
+		}
+		if base != "*" && !validateCronField(base, min, max) {
+			return false
+		}
+		if base == "*" {
+			return true
+		}
+		return true
+	}
+
+	if strings.Contains(field, ",") {
+		for _, item := range strings.Split(field, ",") {
+			if !validateCronField(item, min, max) {
+				return false
+			}
+		}
+		return true
+	}
+
+	if strings.Contains(field, "-") {
+		parts := strings.SplitN(field, "-", 2)
+		start, err1 := strconv.Atoi(parts[0])
+		end, err2 := strconv.Atoi(parts[1])
+		if err1 != nil || err2 != nil {
+			return false
+		}
+		return start >= min && end <= max && start <= end
+	}
+
+	num, err := strconv.Atoi(field)
+	if err != nil {
+		return false
+	}
+	return num >= min && num <= max
+}
+
+// ValidateCronSchedule 校验cron表达式格式和范围
+func ValidateCronSchedule(schedule string) error {
+	if schedule == "" {
+		return fmt.Errorf("执行计划不能为空")
+	}
+	if strings.ContainsAny(schedule, "\n\r\x00") {
+		return fmt.Errorf("执行计划包含非法字符")
+	}
+
+	fields := strings.Fields(schedule)
+	if len(fields) != 5 {
+		return fmt.Errorf("Cron表达式应由5个字段组成，当前有%d个", len(fields))
+	}
+
+	validators := []struct {
+		name string
+		min  int
+		max  int
+	}{
+		{"分钟", 0, 59},
+		{"小时", 0, 23},
+		{"日期", 1, 31},
+		{"月份", 1, 12},
+		{"星期", 0, 7},
+	}
+
+	for i, v := range validators {
+		if !validateCronField(fields[i], v.min, v.max) {
+			return fmt.Errorf("Cron表达式第%d段(%s)格式错误，范围应为%d-%d", i+1, v.name, v.min, v.max)
+		}
+	}
+
+	return nil
+}
+
+// ValidateCommand 校验执行命令
+func ValidateCommand(cmd string) error {
+	if cmd == "" {
+		return fmt.Errorf("执行命令不能为空")
+	}
+	if strings.ContainsAny(cmd, "\n\r\x00") {
+		return fmt.Errorf("执行命令不能包含换行符或空字符")
+	}
+	return nil
+}
+
+// ValidateTask 聚合校验任务的所有字段
+func ValidateTask(task Task) error {
+	if err := ValidateTaskName(task.Name); err != nil {
+		return err
+	}
+	if err := ValidateCronSchedule(task.Schedule); err != nil {
+		return err
+	}
+	if err := ValidateCommand(task.Command); err != nil {
+		return err
+	}
+	return nil
+}
+
+// escapeForPowerShell 在PowerShell双引号上下文中转义特殊字符
+func escapeForPowerShell(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, "`", "``")
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	s = strings.ReplaceAll(s, "$", "`$")
+	return s
+}
+
+// cronToWindowsTrigger 将cron表达式转换为PowerShell ScheduledTaskTrigger参数
+func cronToWindowsTrigger(schedule string) (string, error) {
+	fields := strings.Fields(schedule)
+	if len(fields) != 5 {
+		return "", fmt.Errorf("无效的Cron表达式")
+	}
+
+	minute := fields[0]
+	hour := fields[1]
+	dayOfMonth := fields[2]
+	month := fields[3]
+	dayOfWeek := fields[4]
+
+	// 不支持指定月份
+	if month != "*" {
+		return "", fmt.Errorf("Windows不支持指定月份的Cron调度，请简化为每日或每周模式")
+	}
+	// 不支持指定日期（月中的某天）与星期同时指定
+	if dayOfMonth != "*" && dayOfWeek != "*" {
+		return "", fmt.Errorf("Windows不支持同时指定日期和星期，请选择其一")
+	}
+
+	// 每N分钟执行
+	if strings.HasPrefix(minute, "*/") && hour == "*" {
+		stepStr := strings.TrimPrefix(minute, "*/")
+		step, err := strconv.Atoi(stepStr)
+		if err != nil || step <= 0 {
+			return "", fmt.Errorf("无效的分钟间隔: %s", stepStr)
+		}
+		return fmt.Sprintf(`-Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes %d)`, step), nil
+	}
+
+	// 解析具体的小时和分钟
+	h, err1 := strconv.Atoi(hour)
+	m, err2 := strconv.Atoi(minute)
+	if err1 != nil || err2 != nil {
+		return "", fmt.Errorf("Windows不支持此Cron表达式中的时间格式，请使用具体的小时和分钟")
+	}
+	timeStr := fmt.Sprintf("%02d:%02d", h, m)
+
+	// 每天执行
+	if dayOfMonth == "*" && dayOfWeek == "*" {
+		return fmt.Sprintf(`-Daily -At %s`, timeStr), nil
+	}
+
+	// 每周特定天执行
+	if dayOfWeek != "*" {
+		dayNames := map[int]string{
+			0: "Sunday", 1: "Monday", 2: "Tuesday", 3: "Wednesday",
+			4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday",
+		}
+		var names []string
+		for _, d := range strings.Split(dayOfWeek, ",") {
+			num, err := strconv.Atoi(d)
+			if err != nil {
+				return "", fmt.Errorf("无效的星期值: %s", d)
+			}
+			name, ok := dayNames[num]
+			if !ok {
+				return "", fmt.Errorf("无效的星期值: %d", num)
+			}
+			names = append(names, name)
+		}
+		return fmt.Sprintf(`-Weekly -DaysOfWeek %s -At %s`, strings.Join(names, ","), timeStr), nil
+	}
+
+	// 指定了月中日期（不支持，因为Task Scheduler需要更复杂的配置）
+	return "", fmt.Errorf("Windows不支持指定月中日期的Cron调度，请简化为每日或每周模式")
 }
 
 // CronManager 管理定时任务
@@ -49,6 +252,9 @@ func (cm *CronManager) AddTask(task Task) error {
 
 // RemoveTask 移除一个定时任务
 func (cm *CronManager) RemoveTask(taskName string) error {
+	if err := ValidateTaskName(taskName); err != nil {
+		return err
+	}
 	switch cm.osType {
 	case "linux", "darwin":
 		return cm.removeTaskUnix(taskName)
@@ -71,18 +277,36 @@ func (cm *CronManager) ListTasks(page, pageSize int) (TaskListResult, error) {
 	}
 }
 
+// UpdateTask 更新一个定时任务
+func (cm *CronManager) UpdateTask(name string, task Task) error {
+	if err := ValidateTaskName(name); err != nil {
+		return err
+	}
+	if err := ValidateTask(task); err != nil {
+		return err
+	}
+	if err := cm.RemoveTask(name); err != nil {
+		return fmt.Errorf("更新任务失败: %v", err)
+	}
+	return cm.AddTask(task)
+}
+
 // addTaskUnix 在Unix系统上添加任务
 func (cm *CronManager) addTaskUnix(task Task) error {
+	if err := ValidateTask(task); err != nil {
+		return err
+	}
+
 	// 读取当前crontab
 	crontabContent, err := cm.readCrontab()
 	if err != nil {
 		return err
 	}
 
-	// 检查任务是否已存在
-	taskLine := fmt.Sprintf("# %s: %s\n%s %s # %s\n", 
+	// 检查任务是否已存在（精确匹配注释行前缀）
+	taskLine := fmt.Sprintf("# %s: %s\n%s %s # %s\n",
 		task.Name, task.Description, task.Schedule, task.Command, task.Name)
-	if strings.Contains(crontabContent, fmt.Sprintf("# %s", task.Name)) {
+	if strings.Contains(crontabContent, fmt.Sprintf("# %s:", task.Name)) {
 		// 替换现有任务
 		crontabContent = cm.replaceTaskInCrontab(crontabContent, task)
 	} else {
@@ -101,24 +325,32 @@ func (cm *CronManager) removeTaskUnix(taskName string) error {
 		return err
 	}
 
-	// 查找并移除任务
-	marker := fmt.Sprintf("# %s", taskName)
-	if !strings.Contains(crontabContent, marker) {
-		return nil // 任务不存在
+	// 精确匹配注释行标记
+	commentPrefix := fmt.Sprintf("# %s:", taskName)
+	if !strings.Contains(crontabContent, commentPrefix) {
+		return fmt.Errorf("任务不存在: %s", taskName)
 	}
 
 	// 分割内容为行
 	lines := strings.Split(crontabContent, "\n")
 	newLines := make([]string, 0, len(lines))
-	
+
+	commentSuffix := fmt.Sprintf("# %s", taskName)
 	skipNext := false
 	for _, line := range lines {
-		if strings.Contains(line, marker) {
-			skipNext = !skipNext
+		if strings.HasPrefix(strings.TrimSpace(line), commentPrefix) {
+			skipNext = true
 			continue
 		}
 		if skipNext {
 			skipNext = false
+			// 跳过对应的命令行（以 # taskName 结尾）
+			trimmed := strings.TrimSpace(line)
+			if strings.HasSuffix(trimmed, commentSuffix) {
+				continue
+			}
+			// 如果下一行不是预期的命令行，仍然保留它
+			newLines = append(newLines, line)
 			continue
 		}
 		newLines = append(newLines, line)
@@ -138,47 +370,45 @@ func (cm *CronManager) listTasksUnix(page, pageSize int) (TaskListResult, error)
 	var tasks []Task
 	lines := strings.Split(crontabContent, "\n")
 	
-	for i := 0; i < len(lines)-1; i++ {
-		if strings.HasPrefix(lines[i], "# ") && strings.Contains(lines[i+1], "# ") {
+	for i := 0; i < len(lines); i++ {
+		if strings.HasPrefix(lines[i], "# ") && i+1 < len(lines) && strings.Contains(lines[i+1], "# ") {
 			// 提取任务信息
 			descLine := lines[i][2:] // 移除 # 前缀
 			parts := strings.SplitN(descLine, ": ", 2)
 			if len(parts) != 2 {
 				continue
 			}
-			
+
 			taskName := parts[0]
 			description := parts[1]
-			
+
 			// 解析命令行
 			cmdLine := lines[i+1]
 			cmdParts := strings.SplitN(cmdLine, "# ", 2)
 			if len(cmdParts) != 2 || cmdParts[1] != taskName {
 				continue
 			}
-			
+
 			// 解析调度和命令
 			schedAndCmd := strings.TrimSpace(cmdParts[0])
 			schedParts := strings.Fields(schedAndCmd)
 			if len(schedParts) < 5 {
 				continue
 			}
-			
+
 			schedule := strings.Join(schedParts[:5], " ")
 			command := strings.Join(schedParts[5:], " ")
-			
+
 			tasks = append(tasks, Task{
 				Name:        taskName,
 				Description: description,
 				Command:     command,
 				Schedule:    schedule,
 			})
-			
+
 			// 跳过下一行(已处理)
 			i++
-		}
-
-		if !strings.HasPrefix(lines[i], "#") {
+		} else if !strings.HasPrefix(lines[i], "#") && strings.TrimSpace(lines[i]) != "" {
 			parts := strings.Fields(lines[i])
 			if len(parts) >= 5 {
 				// 生成默认任务名
@@ -186,7 +416,7 @@ func (cm *CronManager) listTasksUnix(page, pageSize int) (TaskListResult, error)
 				// 提取调度表达式和命令
 				schedule := strings.Join(parts[:5], " ")
 				command := strings.Join(parts[5:], " ")
-				
+
 				tasks = append(tasks, Task{
 					Name:        taskName,
 					Description: "",
@@ -272,25 +502,26 @@ func (cm *CronManager) writeCrontab(content string) error {
 
 // replaceTaskInCrontab 替换crontab中的任务
 func (cm *CronManager) replaceTaskInCrontab(content string, task Task) string {
-	// 查找并替换任务
-	marker := fmt.Sprintf("# %s", task.Name)
-	if !strings.Contains(content, marker) {
+	commentPrefix := fmt.Sprintf("# %s:", task.Name)
+	if !strings.Contains(content, commentPrefix) {
 		return content // 任务不存在，返回原内容
 	}
 
 	// 分割内容为行
 	lines := strings.Split(content, "\n")
 	newLines := make([]string, 0, len(lines))
-	
-	taskLine := fmt.Sprintf("# %s: %s\n%s %s # %s\n", 
+
+	taskLine := fmt.Sprintf("# %s: %s\n%s %s # %s\n",
 		task.Name, task.Description, task.Schedule, task.Command, task.Name)
-	
+
+	commentSuffix := fmt.Sprintf("# %s", task.Name)
+
 	for i := 0; i < len(lines); i++ {
-		if strings.Contains(lines[i], marker) {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), commentPrefix) {
 			// 添加新任务
 			newLines = append(newLines, strings.Split(taskLine, "\n")...)
-			// 跳过原任务的下一行
-			if i+1 < len(lines) {
+			// 跳过原任务的命令行
+			if i+1 < len(lines) && strings.HasSuffix(strings.TrimSpace(lines[i+1]), commentSuffix) {
 				i++
 			}
 		} else {
@@ -305,30 +536,43 @@ func (cm *CronManager) replaceTaskInCrontab(content string, task Task) string {
 
 // addTaskWindows 在Windows系统上添加任务
 func (cm *CronManager) addTaskWindows(task Task) error {
-	// 转义命令中的引号
-	escapedCommand := strings.ReplaceAll(task.Command, `"`, `\"`)
-	
+	if err := ValidateTask(task); err != nil {
+		return err
+	}
+
+	escapedCommand := escapeForPowerShell(task.Command)
+	triggerArgs, err := cronToWindowsTrigger(task.Schedule)
+	if err != nil {
+		return fmt.Errorf("转换调度计划失败: %v", err)
+	}
+
 	// 创建PowerShell命令
 	psCommand := fmt.Sprintf(`
-$action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c ""%s"""
-$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 9am
+$action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c \"%s\""
+$trigger = New-ScheduledTaskTrigger %s
 $settings = New-ScheduledTaskSettingsSet
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERNAME" -LogonType Interactive
 Register-ScheduledTask -TaskName "%s" -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force
-`, escapedCommand, task.Name)
+`, escapedCommand, triggerArgs, task.Name)
 
 	// 执行PowerShell命令
-	_, err := cm.executePowerShell(psCommand)
+	_, err = cm.executePowerShell(psCommand)
 	return err
 }
 
 // removeTaskWindows 在Windows系统上移除任务
 func (cm *CronManager) removeTaskWindows(taskName string) error {
+	if err := ValidateTaskName(taskName); err != nil {
+		return err
+	}
+
 	psCommand := fmt.Sprintf(`
 if (Get-ScheduledTask -TaskName "%s" -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName "%s" -Confirm:$false
+} else {
+    Write-Error "任务不存在: %s"
 }
-`, taskName, taskName)
+`, taskName, taskName, taskName)
 
 	_, err := cm.executePowerShell(psCommand)
 	return err

@@ -8,8 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-
-	"github.com/nabin13862715183/cloudsx/config"
 )
 
 //go:embed builtins/nginx-installer/*
@@ -62,10 +60,13 @@ func EnsureBuiltinNginxPlugin() error {
 	if isNginxRunning() {
 		status.Status = "running"
 	}
-	statusData, _ := json.MarshalIndent(status, "", "  ")
-	os.WriteFile(filepath.Join(destDir, "status.json"), statusData, 0644)
-
-	_ = config.Get()
+	statusData, err := json.MarshalIndent(status, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal plugin status failed: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(destDir, "status.json"), statusData, 0644); err != nil {
+		return fmt.Errorf("write plugin status failed: %w", err)
+	}
 
 	return nil
 }
@@ -85,5 +86,7 @@ func CheckNginxStatus() {
 	if isNginxRunning() {
 		status.Status = "running"
 	}
-	writeStatus(id, status)
+	if err := writeStatus(id, status); err != nil {
+		fmt.Printf("writeStatus failed: %v\n", err)
+	}
 }

@@ -9,8 +9,9 @@ func SetupCrontabRouter(r *gin.RouterGroup, controller *controllers.CrontabContr
 	crontabGroup := r.Group("/crontab")
 	crontabGroup.Use(AuthMiddleware())
 	{
-		crontabGroup.POST("", controller.AddTask) //添加一个新的定时任务
+		crontabGroup.POST("", controller.AddTask)             //添加一个新的定时任务
+		crontabGroup.PUT("/:name", controller.UpdateTask)    //更新定时任务
 		crontabGroup.DELETE("/:name", controller.RemoveTask) //移除一个定时任务
-		crontabGroup.GET("", controller.ListTasks) //列出所有的定时任务
+		crontabGroup.GET("", controller.ListTasks)           //列出所有的定时任务
 	}
 }

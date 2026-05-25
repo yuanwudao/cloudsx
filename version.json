@@ -1,10 +1,10 @@
 {
-    "version": "0.15.12",
-    "changelog": "网站管理全面修复：路径穿越防护、Nginx自动重载、前端配置完整解析、CORS安全加固、搜索逻辑重构、代码质量优化",
+    "version": "0.15.14",
+    "changelog": "Docker容器管理增强、WebSocket终端、定时任务优化、日志系统改进、监控功能完善、文件管理优化、安全防火墙增强",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.12-linux-amd64.tar.gz",
-            "hash": "03c9208184d4e4d45ce6dfcba8674f2780071b464d242f8af630927a6e3ac4a1"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.14-linux-amd64.tar.gz",
+            "hash": "c4ed306a87c6917a5b43c4eabd0cb8d2ff48e27918b0ad5403f8f8fb07042a28"
         }
     }
 }

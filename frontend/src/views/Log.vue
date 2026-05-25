@@ -80,7 +80,13 @@ const getSystemLogs = () => {
     if(fileList.value.length == 0){
         api.get('/api/log/files').then(res => {
             fileList.value = res.filter(item => !item.isDir);
-            filename.value = fileList.value[0].name;
+            if(fileList.value.length > 0){
+                filename.value = fileList.value[0].name;
+            }
+            if(!filename.value){
+                loading.value = false;
+                return;
+            }
             api.get('/api/log/system',{
                 page: page.value,
                 size: limit.value,

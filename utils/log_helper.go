@@ -2,7 +2,6 @@ package utils
 
 import (
 	"bufio"
-	// "fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -22,6 +21,7 @@ type LogResult struct {
 }
 
 // ReadSystemLogs 读取系统日志文件，支持分页和内容筛选
+// maxScanLines 限制最大扫描行数，防止大文件导致内存暴涨
 func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogResult, error) {
 	if page < 1 {
 		page = 1
@@ -30,15 +30,27 @@ func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogRe
 		size = 10
 	}
 
+	// 最大扫描行数：确保能覆盖到目标页的数据
+	maxScanLines := page * size * 3
+	if maxScanLines > 50000 {
+		maxScanLines = 50000
+	}
+
 	file, err := os.Open(logPath)
 	if err != nil {
 		return LogResult{Total: 0, List: make([]LogEntry, 0)}, err
 	}
 	defer file.Close()
 
-	entries := make([]LogEntry, 0)
+	entries := make([]LogEntry, 0, maxScanLines)
 	scanner := bufio.NewScanner(file)
+	scanned := 0
 	for scanner.Scan() {
+		scanned++
+		if scanned > maxScanLines {
+			break
+		}
+
 		line := scanner.Text()
 		if contentFilter != "" && !strings.Contains(strings.ToLower(line), strings.ToLower(contentFilter)) {
 			continue
@@ -63,8 +75,8 @@ func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogRe
 	startIdx := (page - 1) * size
 	endIdx := startIdx + size
 	if startIdx > total {
-		startIdx = 0
-		endIdx = 0
+		startIdx = total
+		endIdx = total
 	}
 	if endIdx > total {
 		endIdx = total
@@ -120,7 +132,7 @@ func parseLogLine(line string) (string, string, bool) {
 
 			currentTime := time.Now()
 			year := currentTime.Year()
-			
+
 			// 防止未来日期：如果解析的月份大于当前月份，或者月份相同但日期大于当前日期，则认为是去年的日志
 			if month > currentTime.Month() || (month == currentTime.Month() && day > currentTime.Day()) {
 				year--

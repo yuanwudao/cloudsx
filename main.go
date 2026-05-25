@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -105,7 +108,10 @@ func main() {
 
 		routers.InitRoutes(engine, db, monitorModel)
 
-		go startMonitorTicker(monitorModel, port)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go startMonitorTicker(ctx, monitorModel, port)
+		go startLogCleanup(ctx, db)
 
 	if err := engine.Run(":" + port); err != nil {
 		utils.PrintRed("启动服务器失败: %v", err)
@@ -164,7 +170,14 @@ func killPortProcess(port string) {
 	}
 }
 
-func startMonitorTicker(monitor *models.MonitorModel, port string) {
+func startMonitorTicker(ctx context.Context, monitor *models.MonitorModel, port string) {
+	monitor.Warmup()
+
+	monitorPath := filepath.Join(filepath.Dir(config.Get().Database), "monitor.dat")
+	if err := monitor.LoadFromFile(monitorPath); err == nil {
+		utils.PrintGreen("已加载历史监控数据")
+	}
+
 	if _, err := monitor.Save(); err != nil {
 		utils.PrintRed("首次采集监控数据失败: %v", err)
 	} else {
@@ -178,13 +191,47 @@ func startMonitorTicker(monitor *models.MonitorModel, port string) {
 	}
 
 	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	saveCounter := 0
 
-	go func() {
-		for range ticker.C {
+	for {
+		select {
+		case <-ctx.Done():
+			if err := monitor.SaveToFile(monitorPath); err != nil {
+				log.Printf("关闭时保存监控数据失败: %v", err)
+			}
+			return
+		case <-ticker.C:
 			_, err := monitor.Save()
 			if err != nil {
 				utils.PrintRed("监控数据采集失败: %v", err)
 			}
+			saveCounter++
+			if saveCounter%60 == 0 {
+				if err := monitor.SaveToFile(monitorPath); err != nil {
+					log.Printf("保存监控数据失败: %v", err)
+				}
+			}
 		}
-	}()
+	}
+}
+
+func startLogCleanup(ctx context.Context, db *gorm.DB) {
+	if err := models.CleanOldLogs(db, 90); err != nil {
+		utils.PrintRed("清理历史日志失败: %v", err)
+	}
+
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := models.CleanOldLogs(db, 90); err != nil {
+				utils.PrintRed("清理历史日志失败: %v", err)
+			}
+		}
+	}
 }

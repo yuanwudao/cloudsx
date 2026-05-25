@@ -2,48 +2,141 @@ package utils
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"fmt"
 	"math/big"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
-	"bytes"
+)
+
+var (
+	// lookupUsername 用于查询已有用户（宽松，允许点号、大写等真实系统用户名）
+	lookupUsername = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.-]{0,31}$`)
+	// createUsername 用于创建新用户（严格，仅小写字母数字下划线连字符）
+	createUsername = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 )
 
 // UserInfo 表示系统用户的信息
 type UserInfo struct {
-	Username string // 用户名
-	UID      string // 用户ID (Unix) 或安全标识符 (Windows)
-	GID      string // 组ID (Unix) 或安全标识符 (Windows)
-	FullName string // 全名或注释
-	HomeDir  string // 主目录
+	Username string   `json:"username"`
+	UID      string   `json:"uid"`
+	GID      string   `json:"gid"`
+	FullName string   `json:"full_name"`
+	HomeDir  string   `json:"home_dir"`
+	Shell    string   `json:"shell"`
+	Groups   []string `json:"groups"`
+	Locked   bool     `json:"locked"`
 }
 
-// GetAllUsers 获取系统中所有用户的列表
-func GetAllUsers() ([]UserInfo, error) {
-	if runtime.GOOS == "windows" {
-		return getAllUsersWindows()
+// UserListResult 用户列表查询结果（分页）
+type UserListResult struct {
+	Total int        `json:"total"`
+	List  []UserInfo `json:"list"`
+}
+
+// validateLookup 校验用户名用于查询（宽松）
+func validateLookup(username string) error {
+	if username == "" {
+		return fmt.Errorf("用户名不能为空")
 	}
-	return getAllUsersUnix()
+	if !lookupUsername.MatchString(username) {
+		return fmt.Errorf("用户名格式不合法: %s", username)
+	}
+	return nil
 }
 
-// GetCurrentSystemUser 获取当前系统用户信息
-func GetCurrentSystemUser() (*UserInfo, error) {
+// ValidateCreate 校验用户名用于创建（严格）
+func ValidateCreate(username string) error {
+	if username == "" {
+		return fmt.Errorf("用户名不能为空")
+	}
+	if !createUsername.MatchString(username) {
+		return fmt.Errorf("用户名格式不合法，需以小写字母开头，仅允许小写字母、数字、下划线和连字符")
+	}
+	return nil
+}
+
+// escapePS 单引号转义，用于 PowerShell 命令
+func escapePS(s string) string {
+	return strings.ReplaceAll(s, "'", "''")
+}
+
+// GetProcessUsername 获取当前进程运行的用户名
+func GetProcessUsername() string {
 	username := os.Getenv("USER")
 	if username == "" {
-		username = os.Getenv("USERNAME") // Windows环境
+		username = os.Getenv("USERNAME")
 	}
+	return username
+}
+
+// GetAllUsers 获取系统用户列表（支持分页和搜索）
+func GetAllUsers(offset, limit int, search string) (*UserListResult, error) {
+	if offset < 0 {
+		offset = 0
+	}
+	if limit <= 0 {
+		limit = 30
+	}
+
+	var allUsers []UserInfo
+	var err error
+
+	if runtime.GOOS == "windows" {
+		allUsers, err = getAllUsersWindows()
+	} else {
+		allUsers, err = getAllUsersUnix()
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if search != "" {
+		searchLower := strings.ToLower(search)
+		var filtered []UserInfo
+		for _, u := range allUsers {
+			if strings.Contains(strings.ToLower(u.Username), searchLower) ||
+				strings.Contains(strings.ToLower(u.FullName), searchLower) {
+				filtered = append(filtered, u)
+			}
+		}
+		allUsers = filtered
+	}
+
+	total := len(allUsers)
+	if offset >= total {
+		offset = 0
+	}
+	end := offset + limit
+	if end > total {
+		end = total
+	}
+
+	return &UserListResult{
+		Total: total,
+		List:  allUsers[offset:end],
+	}, nil
+}
+
+// GetCurrentSystemUser 获取当前运行进程的系统用户信息
+func GetCurrentSystemUser() (*UserInfo, error) {
+	username := GetProcessUsername()
 	if username == "" {
 		return nil, fmt.Errorf("无法获取当前用户名")
 	}
-	
 	return GetUserByUsername(username)
 }
 
-// GetUserByUsername 通过用户名获取用户信息
+// GetUserByUsername 通过用户名获取用户详细信息（包含组和锁定状态）
 func GetUserByUsername(username string) (*UserInfo, error) {
+	if err := validateLookup(username); err != nil {
+		return nil, err
+	}
 	if runtime.GOOS == "windows" {
 		return getUserByUsernameWindows(username)
 	}
@@ -62,23 +155,97 @@ func UserExists(username string) (bool, error) {
 	return true, nil
 }
 
-// CreateUser 创建新用户
-func CreateUser(username, fullName string) error {
-	if runtime.GOOS == "windows" {
-		return createUserWindows(username, fullName)
+// CreateUser 创建新用户，返回生成的密码（Windows 未指定密码时为随机密码，Unix 为空）
+func CreateUser(username, fullName, password string) (string, error) {
+	if err := ValidateCreate(username); err != nil {
+		return "", err
 	}
-	return createUserUnix(username, fullName)
+	if fullName == "" {
+		fullName = username
+	}
+	if runtime.GOOS == "windows" {
+		return createUserWindows(username, fullName, password)
+	}
+	return "", createUserUnix(username, fullName, password)
+}
+
+// UpdateUserFullName 修改用户全名/注释
+func UpdateUserFullName(username, fullName string) error {
+	if err := validateLookup(username); err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		return updateFullNameWindows(username, fullName)
+	}
+	return updateFullNameUnix(username, fullName)
+}
+
+// SetUserPassword 设置用户密码
+func SetUserPassword(username, password string) error {
+	if err := validateLookup(username); err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		return setPasswordWindows(username, password)
+	}
+	return setPasswordUnix(username, password)
+}
+
+// LockUser 锁定用户账户
+func LockUser(username string) error {
+	if err := validateLookup(username); err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		cmd := exec.Command("net", "user", username, "/active:no")
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("锁定用户失败: %v，输出: %s", err, string(output))
+		}
+		return nil
+	}
+	cmd := exec.Command("usermod", "-L", username)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("锁定用户失败: %v，输出: %s", err, string(output))
+	}
+	return nil
+}
+
+// UnlockUser 解锁用户账户
+func UnlockUser(username string) error {
+	if err := validateLookup(username); err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		cmd := exec.Command("net", "user", username, "/active:yes")
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("解锁用户失败: %v，输出: %s", err, string(output))
+		}
+		return nil
+	}
+	cmd := exec.Command("usermod", "-U", username)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("解锁用户失败: %v，输出: %s", err, string(output))
+	}
+	return nil
 }
 
 // DeleteUser 删除用户
 func DeleteUser(username string) error {
+	if err := validateLookup(username); err != nil {
+		return err
+	}
 	if runtime.GOOS == "windows" {
 		return deleteUserWindows(username)
 	}
 	return deleteUserUnix(username)
 }
 
-// executeCommand 封装执行命令的逻辑
+// --- 内部函数 ---
+
 func executeCommand(name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	var out bytes.Buffer
@@ -90,54 +257,48 @@ func executeCommand(name string, args ...string) (string, error) {
 	return strings.TrimSpace(out.String()), nil
 }
 
-// 内部函数：Unix系统获取用户信息
+// /etc/passwd 格式: name:passwd:UID:GID:GECOS:home:shell
 func getUserByUsernameUnix(username string) (*UserInfo, error) {
-	cmd := exec.Command("id", "-u", username)
-	uidBytes, err := cmd.Output()
-	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok {
-			if exitErr.ExitCode() == 1 {
-				return nil, fmt.Errorf("用户 %s 不存在", username)
-			}
-		}
-		return nil, fmt.Errorf("获取用户UID失败: %v", err)
-	}
-	uid := strings.TrimSpace(string(uidBytes))
-
-	cmd = exec.Command("id", "-g", username)
-	gidBytes, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("获取用户GID失败: %v", err)
-	}
-	gid := strings.TrimSpace(string(gidBytes))
-	// 获取用户注释
 	passwdInfo, err := executeCommand("getent", "passwd", username)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("用户 %s 不存在", username)
 	}
+
 	fields := strings.Split(passwdInfo, ":")
-	if len(fields) < 5 {
-		return nil, fmt.Errorf("无法解析用户注释信息")
+	if len(fields) < 7 {
+		return nil, fmt.Errorf("无法解析用户信息")
 	}
-	comment := fields[4]
 
-	cmd = exec.Command("sh", "-c", fmt.Sprintf("getent passwd %s | cut -d: -f6", username))
-	homeBytes, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("获取用户主目录失败: %v", err)
+	info := &UserInfo{
+		Username: fields[0],
+		UID:      fields[2], // UID
+		GID:      fields[3], // GID
+		FullName: fields[4], // GECOS/注释
+		HomeDir:  fields[5], // 家目录
+		Shell:    fields[6], // 登录 Shell
+		Groups:   []string{},
 	}
-	homeDir := strings.TrimSpace(string(homeBytes))
 
-	return &UserInfo{
-		Username: username,
-		UID:      uid,
-		GID:      gid,
-		FullName: comment,
-		HomeDir:  homeDir,
-	}, nil
+	// 获取用户组列表
+	groupsStr, err := executeCommand("id", "-Gn", username)
+	if err == nil && groupsStr != "" {
+		for _, g := range strings.Fields(groupsStr) {
+			info.Groups = append(info.Groups, g)
+		}
+	}
+
+	// 检查账户锁定状态 (passwd -S 输出: "username PS/LK ...")
+	statusStr, err := executeCommand("passwd", "-S", username)
+	if err == nil {
+		parts := strings.Fields(statusStr)
+		if len(parts) >= 2 && parts[1] == "LK" {
+			info.Locked = true
+		}
+	}
+
+	return info, nil
 }
 
-// 内部函数：Windows系统获取用户信息
 func getUserByUsernameWindows(username string) (*UserInfo, error) {
 	cmd := exec.Command("net", "user", username)
 	output, err := cmd.CombinedOutput()
@@ -148,78 +309,140 @@ func getUserByUsernameWindows(username string) (*UserInfo, error) {
 		return nil, fmt.Errorf("获取用户信息失败: %v，输出: %s", err, string(output))
 	}
 
-	userInfo := &UserInfo{Username: username}
+	info := &UserInfo{
+		Username: username,
+		Groups:   []string{},
+	}
+
 	scanner := bufio.NewScanner(strings.NewReader(string(output)))
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if strings.HasPrefix(line, "全名") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) > 1 {
-				userInfo.FullName = strings.TrimSpace(parts[1])
+				info.FullName = strings.TrimSpace(parts[1])
 			}
 		} else if strings.HasPrefix(line, "用户的注释") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) > 1 {
-				userInfo.FullName = strings.TrimSpace(parts[1])
+				info.FullName = strings.TrimSpace(parts[1])
 			}
 		} else if strings.HasPrefix(line, "主目录") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) > 1 {
-				userInfo.HomeDir = strings.TrimSpace(parts[1])
+				info.HomeDir = strings.TrimSpace(parts[1])
+			}
+		} else if strings.Contains(line, "帐户启用") || strings.Contains(line, "帐户活动") {
+			parts := strings.SplitN(line, ":", 2)
+			if len(parts) > 1 {
+				val := strings.TrimSpace(parts[1])
+				info.Locked = strings.Contains(val, "No") || strings.Contains(val, "否")
 			}
 		}
 	}
 
-	cmd = exec.Command("wmic", "useraccount", "where", fmt.Sprintf("Name='%s'", username), "get", "SID")
+	// PowerShell 获取 SID
+	safeName := escapePS(username)
+	cmd = exec.Command("powershell", "-NoProfile", "-Command",
+		fmt.Sprintf("(Get-CimInstance Win32_UserAccount -Filter \"Name='%s'\").SID", safeName))
 	output, err = cmd.Output()
 	if err == nil {
-		lines := strings.Split(string(output), "\n")
-		for _, line := range lines {
-			line = strings.TrimSpace(line)
-			if strings.HasPrefix(line, "S-1-5-21") {
-				userInfo.UID = line
-				userInfo.GID = line // 在Windows中没有直接对应的GID
-				break
-			}
+		sid := strings.TrimSpace(string(output))
+		if strings.HasPrefix(sid, "S-1-5-21") {
+			info.UID = sid
+			info.GID = sid
 		}
 	}
 
-	return userInfo, nil
+	return info, nil
 }
 
-// 内部函数：Unix系统创建用户
-func createUserUnix(username, fullName string) error {
-	cmd := exec.Command("useradd", "-m", "-c", fullName, username)
+func createUserUnix(username, fullName, password string) error {
+	// 无密码时锁定账户，防止无密码登录
+	args := []string{"-m", "-c", fullName}
+	if password == "" {
+		args = append(args, "-L")
+	}
+	args = append(args, username)
+
+	cmd := exec.Command("useradd", args...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("创建用户失败: %v，输出: %s", err, string(output))
 	}
+
+	if password != "" {
+		if err := setPasswordUnix(username, password); err != nil {
+			return fmt.Errorf("用户已创建但设置密码失败: %v", err)
+		}
+	}
+
 	return nil
 }
 
-// 内部函数：Windows系统创建用户
-func createUserWindows(username, fullName string) error {
-	// 生成随机密码（Windows要求用户有密码）
-	password := generateRandomPassword()
-	
-	// 使用net user命令创建用户
-	cmd := exec.Command("net", "user", username, password, "/add", fmt.Sprintf("/fullname:\"%s\"", fullName))
+func createUserWindows(username, fullName, password string) (string, error) {
+	if password == "" {
+		password = generateRandomPassword()
+	}
+
+	safeFullName := strings.ReplaceAll(fullName, `"`, "")
+	cmd := exec.Command("net", "user", username, password, "/add", fmt.Sprintf("/fullname:\"%s\"", safeFullName))
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("创建用户失败: %v，输出: %s", err, string(output))
+		return "", fmt.Errorf("创建用户失败: %v，输出: %s", err, string(output))
 	}
-	
-	// 设置用户下次登录时不需要更改密码
-	cmd = exec.Command("wmic", "useraccount", "where", fmt.Sprintf("Name='%s'", username), "set", "PasswordExpires=FALSE")
+
+	safeName := escapePS(username)
+	cmd = exec.Command("powershell", "-NoProfile", "-Command",
+		fmt.Sprintf("Set-LocalUser -Name '%s' -PasswordNeverExpires $true", safeName))
 	_, err = cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("设置用户密码永不过期失败: %v", err)
+		return "", fmt.Errorf("设置用户密码永不过期失败: %v", err)
 	}
-	
+
+	return password, nil
+}
+
+func setPasswordUnix(username, password string) error {
+	cmd := exec.Command("chpasswd")
+	cmd.Stdin = strings.NewReader(username + ":" + password)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("设置密码失败: %v，输出: %s", err, string(output))
+	}
 	return nil
 }
 
-// 内部函数：生成随机密码
+func setPasswordWindows(username, password string) error {
+	cmd := exec.Command("net", "user", username, password)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("设置密码失败: %v，输出: %s", err, string(output))
+	}
+	return nil
+}
+
+func updateFullNameUnix(username, fullName string) error {
+	cmd := exec.Command("usermod", "-c", fullName, username)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("修改用户全名失败: %v，输出: %s", err, string(output))
+	}
+	return nil
+}
+
+func updateFullNameWindows(username, fullName string) error {
+	safeName := escapePS(username)
+	safeFullName := escapePS(fullName)
+	cmd := exec.Command("powershell", "-NoProfile", "-Command",
+		fmt.Sprintf("Set-LocalUser -Name '%s' -FullName '%s'", safeName, safeFullName))
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("修改用户全名失败: %v，输出: %s", err, string(output))
+	}
+	return nil
+}
+
 func generateRandomPassword() string {
 	const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()"
 	result := make([]byte, 16)
@@ -234,7 +457,6 @@ func generateRandomPassword() string {
 	return string(result)
 }
 
-// 内部函数：Unix系统删除用户
 func deleteUserUnix(username string) error {
 	cmd := exec.Command("userdel", "-r", username)
 	output, err := cmd.CombinedOutput()
@@ -244,7 +466,6 @@ func deleteUserUnix(username string) error {
 	return nil
 }
 
-// 内部函数：Windows系统删除用户
 func deleteUserWindows(username string) error {
 	cmd := exec.Command("net", "user", username, "/delete")
 	output, err := cmd.CombinedOutput()
@@ -254,7 +475,18 @@ func deleteUserWindows(username string) error {
 	return nil
 }
 
-// 内部函数：Windows系统获取所有用户
+// Windows 特殊账户过滤列表
+var windowsSpecialAccounts = map[string]bool{
+	"Administrator":      true,
+	"DefaultAccount":     true,
+	"DefaultUser":        true,
+	"defaultuser0":       true,
+	"defaultuser1":       true,
+	"Guest":              true,
+	"WDAGUtilityAccount": true,
+	"HelpAssistant":      true,
+}
+
 func getAllUsersWindows() ([]UserInfo, error) {
 	cmd := exec.Command("net", "user")
 	output, err := cmd.CombinedOutput()
@@ -265,45 +497,38 @@ func getAllUsersWindows() ([]UserInfo, error) {
 	var users []UserInfo
 	scanner := bufio.NewScanner(strings.NewReader(string(output)))
 	inUserList := false
-	userCount := 0
+	detailCount := 0
+	const maxDetail = 50
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 
-		// 检测用户列表的开始
 		if strings.Contains(line, "-------------------------------------------------------------------------------") {
 			if !inUserList {
 				inUserList = true
 				continue
 			} else {
-				break // 列表结束
+				break
 			}
 		}
 
 		if inUserList && line != "" {
-			// 分割行中的用户名（每行可能包含多个用户名）
 			usernames := strings.Fields(line)
 			for _, username := range usernames {
-				// 跳过内置账户和特殊账户
-				if strings.HasPrefix(username, "$") || 
-					strings.Contains(username, "Guest") || 
-					strings.Contains(username, "HelpAssistant") ||
-					strings.Contains(username, "DefaultAccount") {
+				if strings.HasPrefix(username, "$") || windowsSpecialAccounts[username] {
 					continue
 				}
-				
-				userCount++
-				// 为了避免性能问题，限制获取详细信息的用户数量
-				if userCount <= 20 { 
+
+				if detailCount < maxDetail {
 					user, err := getUserByUsernameWindows(username)
 					if err == nil {
 						users = append(users, *user)
+					} else {
+						users = append(users, UserInfo{Username: username, Groups: []string{}})
 					}
+					detailCount++
 				} else {
-					// 对于超过限制的用户，只添加基本信息
-					users = append(users, UserInfo{
-						Username: username,
-					})
+					users = append(users, UserInfo{Username: username, Groups: []string{}})
 				}
 			}
 		}
@@ -312,7 +537,7 @@ func getAllUsersWindows() ([]UserInfo, error) {
 	return users, nil
 }
 
-// 内部函数：Unix系统获取所有用户
+// /etc/passwd 格式: name:passwd:UID:GID:GECOS:home:shell
 func getAllUsersUnix() ([]UserInfo, error) {
 	file, err := os.Open("/etc/passwd")
 	if err != nil {
@@ -320,18 +545,31 @@ func getAllUsersUnix() ([]UserInfo, error) {
 	}
 	defer file.Close()
 
+	const minUID = 1000
+
 	var users []UserInfo
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := scanner.Text()
 		fields := strings.Split(line, ":")
-		if len(fields) >= 7 {
+		if len(fields) < 7 {
+			continue
+		}
+
+		uid, err := strconv.Atoi(fields[2])
+		if err != nil {
+			continue
+		}
+
+		if uid >= minUID {
 			users = append(users, UserInfo{
 				Username: fields[0],
-				UID:      fields[2],
-				GID:      fields[3],
-				FullName: fields[4],
-				HomeDir:  fields[5],
+				UID:      fields[2], // UID
+				GID:      fields[3], // GID
+				FullName: fields[4], // GECOS/注释
+				HomeDir:  fields[5], // 家目录
+				Shell:    fields[6], // 登录 Shell
+				Groups:   []string{},
 			})
 		}
 	}

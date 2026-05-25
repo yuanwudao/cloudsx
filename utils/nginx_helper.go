@@ -2,6 +2,7 @@ package utils
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,12 +13,12 @@ import (
 )
 
 var (
-	nginxCacheMu        sync.RWMutex
-	nginxCacheTime      time.Time
-	nginxAvailable      bool
-	nginxConfigDir      string
-	nginxIsDocker       bool
-	dockerContainerName string
+	nginxCacheMu   sync.RWMutex
+	nginxCacheTime time.Time
+	nginxAvailable bool
+	nginxConfigDir string
+	nginxIsDocker  bool
+	nginxContainer string
 )
 
 const nginxCacheTTL = 5 * time.Minute
@@ -42,46 +43,60 @@ func IsNginxAvailable() (bool, string, bool) {
 		return nginxAvailable, nginxConfigDir, nginxIsDocker
 	}
 
-	dir, isDocker, err := CheckNginxInstallation()
+	dir, isDocker, container, err := CheckNginxInstallation()
 	if err != nil {
 		nginxAvailable = false
 		nginxConfigDir = ""
 		nginxIsDocker = false
-		dockerContainerName = ""
+		nginxContainer = ""
 		nginxCacheTime = time.Now()
 		return false, "", false
 	}
 	nginxAvailable = true
 	nginxConfigDir = dir
 	nginxIsDocker = isDocker
+	nginxContainer = container
 	nginxCacheTime = time.Now()
 	return nginxAvailable, nginxConfigDir, nginxIsDocker
 }
 
-// ReloadNginx 重载 Nginx 配置，本机用 systemctl/nginx -s reload，Docker 用 docker exec
+// ReloadNginx 重载 Nginx 配置，先 nginx -t 校验，再 reload
 func ReloadNginx() error {
 	available, _, _ := IsNginxAvailable()
 	if !available {
-		return nil
+		return fmt.Errorf("Nginx 不可用")
 	}
 
 	nginxCacheMu.RLock()
 	isDocker := nginxIsDocker
-	containerName := dockerContainerName
+	containerName := nginxContainer
 	nginxCacheMu.RUnlock()
 
+	testCtx, testCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer testCancel()
+
+	// nginx -t 校验配置合法性
 	if isDocker {
 		if containerName == "" {
 			return fmt.Errorf("未找到 Nginx Docker 容器名称")
 		}
-		out, err := exec.Command("docker", "exec", containerName, "nginx", "-s", "reload").CombinedOutput()
+		out, err := exec.CommandContext(testCtx, "docker", "exec", containerName, "nginx", "-t").CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("Nginx 配置校验失败: %s", strings.TrimSpace(string(out)))
+		}
+		out, err = exec.CommandContext(testCtx, "docker", "exec", containerName, "nginx", "-s", "reload").CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("Docker Nginx 重载失败: %s", strings.TrimSpace(string(out)))
 		}
 		return nil
 	}
-	if err := exec.Command("systemctl", "reload", "nginx").Run(); err != nil {
-		if err2 := exec.Command("nginx", "-s", "reload").Run(); err2 != nil {
+
+	out, err := exec.CommandContext(testCtx, "nginx", "-t").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("Nginx 配置校验失败: %s", strings.TrimSpace(string(out)))
+	}
+	if err := exec.CommandContext(testCtx, "systemctl", "reload", "nginx").Run(); err != nil {
+		if err2 := exec.CommandContext(testCtx, "nginx", "-s", "reload").Run(); err2 != nil {
 			return fmt.Errorf("Nginx 重载失败")
 		}
 	}
@@ -111,6 +126,30 @@ func NewNginxConfigManager(filePath string) (*NginxConfigManager, error) {
 		return nil, err
 	}
 	return manager, nil
+}
+
+// stripInlineComment 去除行内注释，保留引号内的 #
+func stripInlineComment(line string) string {
+	inQuote := false
+	quoteChar := byte(0)
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if inQuote {
+			if ch == quoteChar {
+				inQuote = false
+			}
+			continue
+		}
+		if ch == '"' || ch == '\'' {
+			inQuote = true
+			quoteChar = ch
+			continue
+		}
+		if ch == '#' {
+			return strings.TrimRight(line[:i], " \t")
+		}
+	}
+	return line
 }
 
 // parseConfigArgs 解析配置行，支持双引号和单引号字符串
@@ -154,11 +193,59 @@ func parseConfigArgs(line string) []string {
 	return tokens
 }
 
+// findBraceOutsideQuotes finds the index of ch in s, skipping quoted regions
+func findBraceOutsideQuotes(s string, ch byte) int {
+	inQuote := false
+	quoteChar := byte(0)
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if inQuote {
+			if c == quoteChar {
+				inQuote = false
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			inQuote = true
+			quoteChar = c
+			continue
+		}
+		if c == ch {
+			return i
+		}
+	}
+	return -1
+}
+
+func findLastBraceOutsideQuotes(s string, ch byte) int {
+	inQuote := false
+	quoteChar := byte(0)
+	last := -1
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if inQuote {
+			if c == quoteChar {
+				inQuote = false
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			inQuote = true
+			quoteChar = c
+			continue
+		}
+		if c == ch {
+			last = i
+		}
+	}
+	return last
+}
+
 // loadConfig 从文件中加载配置
 func (m *NginxConfigManager) loadConfig() error {
 	file, err := os.Open(m.FilePath)
     if err != nil {
-        return err
+        return fmt.Errorf("打开配置文件失败: %w", err)
     }
     defer file.Close()
 
@@ -172,8 +259,90 @@ func (m *NginxConfigManager) loadConfig() error {
             continue
         }
 
-        if strings.HasSuffix(line, "{") {
-            parts := parseConfigArgs(strings.TrimRight(line, "{"))
+        line = stripInlineComment(line)
+        if line == "" {
+            continue
+        }
+
+
+        // handle lines with both { and } on same line (e.g. if ($host) { return 301; })
+        for strings.Contains(line, "{") && strings.Contains(line, "}") {
+            openIdx := findBraceOutsideQuotes(line, '{')
+            closeIdx := findLastBraceOutsideQuotes(line, '}')
+            if openIdx >= closeIdx {
+                break
+            }
+            prefix := strings.TrimSpace(line[:openIdx])
+            inner := strings.TrimSpace(line[openIdx+1 : closeIdx])
+            suffix := strings.TrimSpace(line[closeIdx+1:])
+
+            if prefix != "" {
+                parts := parseConfigArgs(prefix)
+                if len(parts) > 0 {
+                    directive := parts[0]
+                    args := make([]string, 0, len(parts)-1)
+                    for _, arg := range parts[1:] {
+                        arg = strings.TrimSuffix(arg, ";")
+                        if arg != "" {
+                            args = append(args, arg)
+                        }
+                    }
+                    item := ConfigItem{
+                        Directive: directive,
+                        Args:      args,
+                        Block:     []ConfigItem{},
+                    }
+                    if len(stack) > 0 {
+                        *stack[len(stack)-1] = append(*stack[len(stack)-1], item)
+                        stack = append(stack, &item.Block)
+                    }
+                }
+            }
+
+            if inner != "" {
+                for _, seg := range strings.Split(inner, ";") {
+                    seg = strings.TrimSpace(seg)
+                    if seg == "" {
+                        continue
+                    }
+                    parts := parseConfigArgs(seg)
+                    if len(parts) == 0 {
+                        continue
+                    }
+                    d := parts[0]
+                    a := make([]string, 0, len(parts)-1)
+                    for _, arg := range parts[1:] {
+                        if arg != "" {
+                            a = append(a, arg)
+                        }
+                    }
+                    if len(stack) > 0 {
+                        *stack[len(stack)-1] = append(*stack[len(stack)-1], ConfigItem{
+                            Directive: d,
+                            Args:      a,
+                            Block:     []ConfigItem{},
+                        })
+                    }
+                }
+            }
+
+            if len(stack) > 1 {
+                stack = stack[:len(stack)-1]
+            }
+
+            line = suffix
+            if line == "" {
+                break
+            }
+        }
+
+        if line == "" {
+            continue
+        }
+        if strings.Contains(line, "{") && !strings.Contains(line, "}") {
+            braceIdx := strings.Index(line, "{")
+            prefix := strings.TrimSpace(line[:braceIdx])
+            parts := parseConfigArgs(prefix)
             if len(parts) == 0 {
                 continue // 跳过空行或无效行
             }
@@ -230,7 +399,7 @@ func (m *NginxConfigManager) loadConfig() error {
     }
 
     if err := scanner.Err(); err != nil {
-        return err
+        return fmt.Errorf("读取配置文件失败: %w", err)
     }
     return nil
 }
@@ -281,38 +450,64 @@ func removeConfigItem(items []ConfigItem, directive string, args []string) []Con
 
 // RemoveConfigItem 删除配置项
 func (m *NginxConfigManager) RemoveConfigItem(directive string, args []string) bool {
-	oldLen := len(m.Config)
+	before := countConfigItems(m.Config)
 	m.Config = removeConfigItem(m.Config, directive, args)
-	return len(m.Config) < oldLen
+	after := countConfigItems(m.Config)
+	return after < before
 }
 
 // SaveConfig 将配置保存到文件
 func (m *NginxConfigManager) SaveConfig() error {
 	dir := filepath.Dir(m.FilePath)
-    if err := os.MkdirAll(dir, 0755); err != nil {
-        return fmt.Errorf("创建目录失败: %w", err)
-    }
-	
-	file, err := os.OpenFile(m.FilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		return err
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return fmt.Errorf("创建目录失败: %w", err)
 	}
-	defer file.Close()
 
-	writer := bufio.NewWriter(file)
-	writeConfigItems(writer, m.Config, 0)
+	tmpFile, err := os.CreateTemp(dir, ".nginx-cfg-*.tmp")
+	if err != nil {
+		return fmt.Errorf("创建临时文件失败: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+
+	cleanup := true
+	defer func() {
+		if cleanup {
+			tmpFile.Close()
+			os.Remove(tmpPath)
+		}
+	}()
+
+	if err := os.Chmod(tmpFile.Name(), 0644); err != nil {
+		return fmt.Errorf("设置临时文件权限失败: %w", err)
+	}
+
+	writer := bufio.NewWriter(tmpFile)
+	if err := writeConfigItems(writer, m.Config, 0); err != nil {
+		return fmt.Errorf("写入配置失败: %w", err)
+	}
 
 	if err := writer.Flush(); err != nil {
 		return fmt.Errorf("刷新缓冲区失败: %w", err)
 	}
 
+	if err := tmpFile.Close(); err != nil {
+		return fmt.Errorf("关闭临时文件失败: %w", err)
+	}
+
+	if err := os.Rename(tmpPath, m.FilePath); err != nil {
+		os.Remove(tmpPath)
+		return fmt.Errorf("重命名配置文件失败: %w", err)
+	}
+
 	return nil
 }
 
-// quoteArg wraps an argument in double quotes if it contains spaces
+// quoteArg wraps an argument in double quotes if it contains spaces, escaping internal quotes
 func quoteArg(arg string) string {
-	if strings.Contains(arg, " ") {
-		return "\"" + arg + "\""
+	if strings.ContainsAny(arg, " \"'") {
+		escaped := strings.ReplaceAll(arg, "\\", "\\\\")
+		escaped = strings.ReplaceAll(escaped, "\"", "\\\"")
+		return "\"" + escaped + "\""
 	}
 	return arg
 }
@@ -327,18 +522,49 @@ func joinArgs(args []string) string {
 }
 
 // writeConfigItems 递归写入配置项
-func writeConfigItems(writer *bufio.Writer, items []ConfigItem, indent int) {
+func writeConfigItems(writer *bufio.Writer, items []ConfigItem, indent int) error {
 	for _, item := range items {
+		if item.Directive == "" {
+			continue
+		}
 		indentStr := strings.Repeat("  ", indent)
-		argsStr := joinArgs(item.Args)
 		if len(item.Block) > 0 {
-			fmt.Fprintf(writer, "%s%s %s {\n", indentStr, item.Directive, argsStr)
-			writeConfigItems(writer, item.Block, indent+1)
-			fmt.Fprintf(writer, "%s}\n", indentStr)
+			argsStr := joinArgs(item.Args)
+			if argsStr != "" {
+				if _, err := fmt.Fprintf(writer, "%s%s %s {\n", indentStr, item.Directive, argsStr); err != nil {
+					return err
+				}
+			} else {
+				if _, err := fmt.Fprintf(writer, "%s%s {\n", indentStr, item.Directive); err != nil {
+					return err
+				}
+			}
+			if err := writeConfigItems(writer, item.Block, indent+1); err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(writer, "%s}\n", indentStr); err != nil {
+				return err
+			}
 		} else {
-			fmt.Fprintf(writer, "%s%s %s;\n", indentStr, item.Directive, argsStr)
+			argsStr := joinArgs(item.Args)
+			if _, err := fmt.Fprintf(writer, "%s%s %s;\n", indentStr, item.Directive, argsStr); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
+}
+
+
+// countConfigItems 递归计算配置项总数
+func countConfigItems(items []ConfigItem) int {
+	count := len(items)
+	for _, item := range items {
+		if len(item.Block) > 0 {
+			count += countConfigItems(item.Block)
+		}
+	}
+	return count
 }
 
 // equalArgs 比较两个参数列表是否相等
@@ -399,82 +625,71 @@ func checkLocalNginx() (string, error) {
 	return "/etc/nginx/conf.d", nil // 默认目录
 }
 
-// 检查Docker中的Nginx
-func checkDockerNginx() (hostDir, containerDir string, err error) {
+// 检查Docker中的Nginx，返回宿主机目录、容器内目录、容器名称
+func checkDockerNginx() (hostDir, containerDir, containerName string, err error) {
 	// 检查docker命令是否可用
 	if _, err := exec.LookPath("docker"); err != nil {
-		return "", "", fmt.Errorf("docker not available")
+		return "", "", "", fmt.Errorf("docker not available")
 	}
 
 	// 检查运行中的Nginx容器
 	cmd := exec.Command("docker", "ps", "--filter", "ancestor=nginx", "--format", "{{.Names}}")
 	output, err := cmd.Output()
 	if err != nil {
-		return "", "", fmt.Errorf("failed to check running containers: %v", err)
+		return "", "", "", fmt.Errorf("failed to check running containers: %w", err)
 	}
 
 	containerNames := strings.Fields(string(output))
 
-	if len(containerNames) > 0 {
-		dockerContainerName = containerNames[0]
-	}
-
-	// 检查所有容器（包括停止的）
 	if len(containerNames) == 0 {
 		cmd = exec.Command("docker", "ps", "-a", "--filter", "ancestor=nginx", "--format", "{{.Names}}")
-		output, err := cmd.Output()
+		output, err = cmd.Output()
 		if err != nil || len(strings.TrimSpace(string(output))) == 0 {
-			return "", "", fmt.Errorf("no nginx containers found")
+			return "", "", "", fmt.Errorf("no nginx containers found")
 		}
 		containerNames = strings.Fields(string(output))
-		if len(containerNames) > 0 {
-			dockerContainerName = containerNames[0]
-		}
 	}
 
 	if len(containerNames) == 0 {
-		return "", "", fmt.Errorf("no nginx containers found")
+		return "", "", "", fmt.Errorf("no nginx containers found")
 	}
 
-	// 容器内默认配置目录
+	containerName = containerNames[0]
+
 	containerDirs := []string{
 		"/etc/nginx/sites-available",
 		"/etc/nginx/sites-enabled",
 		"/etc/nginx/conf.d",
 	}
 
-	// 检查配置目录挂载情况，使用第一个找到的容器名称
-	cmd = exec.Command("docker", "inspect", "--format", 
-		fmt.Sprintf("{{range .Mounts}}{{if eq .Destination \"%s\"}}{{.Source}}{{end}}{{end}}", containerDirs[0]), containerNames[0])
-	output, err = cmd.Output()
-	hostPath := strings.TrimSpace(string(output))
+	for _, cdir := range containerDirs {
+		cmd = exec.Command("docker", "inspect", "--format",
+			fmt.Sprintf("{{range .Mounts}}{{if eq .Destination \"%s\"}}{{.Source}}{{end}}{{end}}", cdir), containerName)
+		output, err = cmd.Output()
+		hostPath := strings.TrimSpace(string(output))
 
-	if err == nil && hostPath != "" {
-		return hostPath, containerDirs[0], nil
+		if err == nil && hostPath != "" {
+			return hostPath, cdir, containerName, nil
+		}
 	}
 
-	// 未找到挂载目录，返回容器内第一个有效目录
-	return "", containerDirs[0], nil
+	return "", "", "", fmt.Errorf("Nginx Docker 容器未挂载任何配置目录")
 }
 
-// CheckNginxInstallation 检查是否安装了Nginx（本机或Docker）并返回子域名配置目录路径
-// 返回值：配置目录路径（本机路径或Docker宿主机挂载路径）、是否为Docker安装、错误信息
-func CheckNginxInstallation() (string, bool, error) {
-	// 1. 先检查本机安装的Nginx
+// CheckNginxInstallation 检查是否安装了Nginx并返回配置目录和容器名称
+func CheckNginxInstallation() (string, bool, string, error) {
 	localDir, err := checkLocalNginx()
 	if err == nil && localDir != "" {
-		return localDir, false, nil
+		return localDir, false, "", nil
 	}
 
-	// 2. 本机未安装则检查Docker中的Nginx
-	dockerHostDir, dockerContainerDir, err := checkDockerNginx()
+	dockerHostDir, dockerContainerDir, containerName, err := checkDockerNginx()
 	if err != nil {
-		return "", false, fmt.Errorf("neither local nor docker nginx found: %v", err)
+		return "", false, "", fmt.Errorf("neither local nor docker nginx found: %w", err)
 	}
 
-	// 优先返回宿主机挂载目录，若无则返回容器内目录（提示用户可能需要进入容器操作）
 	if dockerHostDir != "" {
-		return dockerHostDir, true, nil
+		return dockerHostDir, true, containerName, nil
 	}
-	return dockerContainerDir, true, nil
+	return dockerContainerDir, true, containerName, nil
 }

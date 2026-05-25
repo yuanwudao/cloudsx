@@ -1,54 +1,62 @@
 package controllers
 
 import (
-    "net/http"
-    "strconv"
-    "errors"
+	"errors"
+	"net/http"
+	"strconv"
 
-    "github.com/gin-gonic/gin"
-    "gorm.io/gorm"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
-    "github.com/nabin13862715183/cloudsx/models"
+	"github.com/nabin13862715183/cloudsx/models"
+	"github.com/nabin13862715183/cloudsx/utils"
 )
+
+const maxLimit = 100
 
 // DatabaseController 数据库控制器
 type DatabaseController struct {
-    db *gorm.DB
+	db *gorm.DB
 }
 
 // NewDatabaseController 创建数据库控制器实例
 func NewDatabaseController(db *gorm.DB) *DatabaseController {
-    return &DatabaseController{db: db}
+	return &DatabaseController{db: db}
+}
+
+func (uc *DatabaseController) writeAuditLog(c *gin.Context, content string) {
+	userID, err := utils.GetCurrentUID(c)
+	if err != nil {
+		return
+	}
+	_ = models.CreateLogAdmin(uc.db, userID, content)
 }
 
 // GetDatabaseList 获取数据库凭证列表
 func (uc *DatabaseController) GetDatabaseList(c *gin.Context) {
-	offsetStr := c.Query("offset")
-
-	if offsetStr == "" {
-		offsetStr = "0"
-	}
-	
+	offsetStr := c.DefaultQuery("offset", "0")
 	offset, err := strconv.Atoi(offsetStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的offset（必须为数字）"})
-        return
-    }
-
-	limitStr := c.Query("limit")
-
-	if limitStr == "" {
-		limitStr = "30"
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的offset（必须为数字）"})
+		return
 	}
 
+	limitStr := c.DefaultQuery("limit", "30")
 	limit, err := strconv.Atoi(limitStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的limit（必须为数字）"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的limit（必须为数字）"})
+		return
+	}
+
+	if limit > maxLimit {
+		limit = maxLimit
+	}
+
+	nameFilter := c.Query("name")
+	typeFilter := c.Query("type")
 
 	credentialModel := models.NewDBCredentialModel(uc.db)
-	result, err := credentialModel.List(offset, limit)
+	result, err := credentialModel.List(offset, limit, nameFilter, typeFilter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取数据库凭证列表失败"})
 		return
@@ -61,39 +69,43 @@ func (uc *DatabaseController) GetDatabaseList(c *gin.Context) {
 func (uc *DatabaseController) GetDatabaseByID(c *gin.Context) {
 	idStr := c.Param("id")
 	idInt, err := strconv.Atoi(idStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的数据库凭证ID（必须为数字）"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的数据库凭证ID（必须为数字）"})
+		return
+	}
 
 	id := uint(idInt)
 	credentialModel := models.NewDBCredentialModel(uc.db)
-	queryDatabase, err := credentialModel.GetByID(id)
+	credential, err := credentialModel.GetByID(id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "对应数据库凭证不存在"})
+		if errors.Is(err, models.ErrCredentialNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "数据库凭证不存在"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询凭证失败"})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"id":	queryDatabase.ID,
-		"name":	queryDatabase.Name,
-		"type": queryDatabase.Type,
-		"config": queryDatabase.Config,
+		"id":     credential.ID,
+		"name":   credential.Name,
+		"type":   credential.Type,
+		"config": credential.Config,
 	})
 }
 
 // Create 创建数据库凭证
 func (uc *DatabaseController) Create(c *gin.Context) {
 	type CreateDatabaseRequest struct {
-		Name     string `json:"name" binding:"required"` // 凭证名称（必填）
-		Type     string `json:"type" binding:"required"` // 数据库类型（必填）
-		Host     string `json:"host" binding:"required"` // 主机地址（必填）
-		Port     int    `json:"port"` // 端口
-		Username string `json:"username"` // 用户名
-		Password string `json:"password"`                  // 密码
-		DBName   string `json:"dbname" binding:"required"` // 数据库名（必填）
-		SSLMode  string `json:"sslmode"`                   // PostgreSQL专用（可选）
-		Charset  string `json:"charset"`                   // MySQL专用（可选）
+		Name     string `json:"name" binding:"required"`
+		Type     string `json:"type" binding:"required"`
+		Host     string `json:"host"`
+		Port     int    `json:"port"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+		DBName   string `json:"dbname" binding:"required"`
+		SSLMode  string `json:"sslmode"`
+		Charset  string `json:"charset"`
 	}
 
 	var req CreateDatabaseRequest
@@ -104,13 +116,28 @@ func (uc *DatabaseController) Create(c *gin.Context) {
 
 	dbType := models.DatabaseType(req.Type)
 	if err := dbType.Validate(); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()}) // 检查数据库类型
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// 按数据库类型做条件校验
+	if dbType != models.SQLite && req.Host == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Host不能为空"})
+		return
+	}
+
+	port := req.Port
+	if port == 0 {
+		port = dbType.DefaultPort()
+	}
+	if port < 0 || port > 65535 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "端口号必须在0-65535之间"})
 		return
 	}
 
 	config := models.DBConfig{
 		Host:     req.Host,
-		Port:     req.Port,
+		Port:     port,
 		Username: req.Username,
 		Password: req.Password,
 		DBName:   req.DBName,
@@ -130,10 +157,12 @@ func (uc *DatabaseController) Create(c *gin.Context) {
 		return
 	}
 
+	uc.writeAuditLog(c, "创建了数据库凭证: "+req.Name)
+
 	c.JSON(http.StatusOK, gin.H{
-		"id": credential.ID,
-		"name": credential.Name,
-		"type": credential.Type,
+		"id":     credential.ID,
+		"name":   credential.Name,
+		"type":   credential.Type,
 		"config": credential.Config,
 	})
 }
@@ -143,9 +172,9 @@ func (uc *DatabaseController) Update(c *gin.Context) {
 	idStr := c.Param("id")
 	idInt, err := strconv.Atoi(idStr)
 	if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的凭证ID（必须为数字）"})
-        return
-    }
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的凭证ID（必须为数字）"})
+		return
+	}
 
 	id := uint(idInt)
 
@@ -170,7 +199,11 @@ func (uc *DatabaseController) Update(c *gin.Context) {
 	credentialModel := models.NewDBCredentialModel(uc.db)
 	credential, err := credentialModel.GetByID(id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "凭证不存在"})
+		if errors.Is(err, models.ErrCredentialNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "凭证不存在"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询凭证失败"})
 		return
 	}
 
@@ -188,6 +221,10 @@ func (uc *DatabaseController) Update(c *gin.Context) {
 		credential.Config.Host = *req.Host
 	}
 	if req.Port != nil {
+		if *req.Port < 0 || *req.Port > 65535 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "端口号必须在0-65535之间"})
+			return
+		}
 		credential.Config.Port = *req.Port
 	}
 	if req.Username != nil {
@@ -211,6 +248,8 @@ func (uc *DatabaseController) Update(c *gin.Context) {
 		return
 	}
 
+	uc.writeAuditLog(c, "更新了数据库凭证: "+strconv.Itoa(int(id)))
+
 	c.JSON(http.StatusOK, gin.H{})
 }
 
@@ -218,29 +257,29 @@ func (uc *DatabaseController) Update(c *gin.Context) {
 func (uc *DatabaseController) Delete(c *gin.Context) {
 	idStr := c.Param("id")
 	idInt, err := strconv.Atoi(idStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的数据库凭证ID（必须为数字）"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的数据库凭证ID（必须为数字）"})
+		return
+	}
 
 	id := uint(idInt)
 	credentialModel := models.NewDBCredentialModel(uc.db)
 
 	if _, err := credentialModel.GetByID(id); err != nil {
-        if errors.Is(err, gorm.ErrRecordNotFound) {
-            c.JSON(http.StatusNotFound, gin.H{"error": "数据库凭证不存在"})
-            return
-        }
-        
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "查询凭证失败"})
-        return
-    }
+		if errors.Is(err, models.ErrCredentialNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "数据库凭证不存在"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询凭证失败"})
+		return
+	}
 
 	if err := credentialModel.Delete(id); err != nil {
-        // log.Printf("删除数据库凭证失败 (ID=%d): %v", id, err)
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "数据库凭证删除失败"})
-        return
-    }
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "数据库凭证删除失败"})
+		return
+	}
+
+	uc.writeAuditLog(c, "删除了数据库凭证: "+strconv.Itoa(int(id)))
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -249,29 +288,30 @@ func (uc *DatabaseController) Delete(c *gin.Context) {
 func (uc *DatabaseController) TestConnection(c *gin.Context) {
 	idStr := c.Param("id")
 	idInt, err := strconv.Atoi(idStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的数据库凭证ID（必须为数字）"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的数据库凭证ID（必须为数字）"})
+		return
+	}
 
 	id := uint(idInt)
 	credentialModel := models.NewDBCredentialModel(uc.db)
 
-	if _, err := credentialModel.GetByID(id); err != nil {
-        if errors.Is(err, gorm.ErrRecordNotFound) {
-            c.JSON(http.StatusNotFound, gin.H{"error": "数据库凭证不存在"})
-            return
-        }
-        
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "查询凭证失败"})
-        return
-    }
-
-	_, err = credentialModel.TestConnectionByID(id)
+	credential, err := credentialModel.GetByID(id)
 	if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "连接失败: " + err.Error()})
-        return
-    }
+		if errors.Is(err, models.ErrCredentialNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "数据库凭证不存在"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询凭证失败"})
+		return
+	}
+
+	if _, err := credential.TestConnection(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "连接失败: " + err.Error()})
+		return
+	}
+
+	uc.writeAuditLog(c, "测试了数据库连接: "+strconv.Itoa(int(id)))
 
 	c.JSON(http.StatusOK, gin.H{})
 }

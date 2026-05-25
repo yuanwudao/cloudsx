@@ -18,12 +18,12 @@ import (
 
 // LogController 日志控制器
 type LogController struct {
-    db *gorm.DB
+	db *gorm.DB
 }
 
 // NewLogController 创建日志控制器实例
 func NewLogController(db *gorm.DB) *LogController {
-    return &LogController{db: db}
+	return &LogController{db: db}
 }
 
 // GetAdminLogs 获取管理员日志列表
@@ -35,10 +35,10 @@ func (uc *LogController) GetAdminLogs(c *gin.Context) {
 	}
 
 	offset, err := strconv.Atoi(offsetStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的查询位置（必须为数字）"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的查询位置（必须为数字）"})
+		return
+	}
 
 	limitStr := c.Query("limit")
 
@@ -47,10 +47,10 @@ func (uc *LogController) GetAdminLogs(c *gin.Context) {
 	}
 
 	limit, err := strconv.Atoi(limitStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的查询数量（必须为数字）"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的查询数量（必须为数字）"})
+		return
+	}
 
 	uidStr := c.Query("uid")
 
@@ -59,19 +59,19 @@ func (uc *LogController) GetAdminLogs(c *gin.Context) {
 	}
 
 	uid, err := strconv.Atoi(uidStr)
-    if err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "无效的用户ID（必须为数字）"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的用户ID（必须为数字）"})
+		return
+	}
 
 	content := c.Query("content")
-    result, err := models.GetLogAdminList(uc.db, offset, limit, uid, content)
-    if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "获取日志列表失败：" + err.Error()})
-        return
-    }
+	result, err := models.GetLogAdminList(uc.db, offset, limit, uid, content)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取日志列表失败：" + err.Error()})
+		return
+	}
 
-    c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusOK, result)
 }
 
 // GetSystemLogs 获取系统日志列表
@@ -102,7 +102,7 @@ func (uc *LogController) GetSystemLogs(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "请选择要查询的日志文件"})
 		return
 	}
-	if strings.Contains(filename, "..") {
+	if strings.Contains(filename, "..") || strings.Contains(filename, "/") || strings.Contains(filename, "\\") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "非法文件名"})
 		return
 	}
@@ -184,9 +184,10 @@ func readWindowsEventLog(logName string, page, size int, contentFilter string) (
 		size = 10
 	}
 
-	maxEvents := page * size * 3
-	if maxEvents > 500 {
-		maxEvents = 500
+	// 按页面动态调整拉取数量，避免拉取过多事件
+	maxEvents := page * size * 2
+	if maxEvents > 1000 {
+		maxEvents = 1000
 	}
 
 	cmd := exec.Command("wevtutil", "qe", logName, "/format:text", "/rd:true", "/c:"+strconv.Itoa(maxEvents))
@@ -240,8 +241,8 @@ func readWindowsEventLog(logName string, page, size int, contentFilter string) (
 	startIdx := (page - 1) * size
 	endIdx := startIdx + size
 	if startIdx > total {
-		startIdx = 0
-		endIdx = 0
+		startIdx = total
+		endIdx = total
 	}
 	if endIdx > total {
 		endIdx = total

@@ -2,20 +2,30 @@ package utils
 
 import (
 	"archive/tar"
+	"archive/zip"
+	"bytes"
 	"compress/gzip"
+	"crypto/md5"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 
-	"github.com/mholt/archiver/v3"
 	"github.com/shirou/gopsutil/v3/disk"
 )
+
+const maxUnzipSize int64 = 4 << 30    // 4GB 解压总大小上限
+const maxPerFileSize int64 = 1 << 30 // 1GB 单文件大小上限
+
+var errMaxResults = errors.New("已达到最大搜索结果数")
 
 // blockedSystemPaths 定义禁止访问的系统路径
 var blockedSystemPaths []string
@@ -53,12 +63,10 @@ func ValidateAndCleanPath(rawPath string) (string, error) {
 		return "", fmt.Errorf("无效的路径: %w", err)
 	}
 
-	// 防止空字节注入
 	if strings.ContainsRune(absPath, '\x00') {
 		return "", fmt.Errorf("路径包含非法字符")
 	}
 
-	// 检查是否在禁止的系统路径内
 	for _, blocked := range blockedSystemPaths {
 		if strings.HasPrefix(absPath, blocked+string(os.PathSeparator)) || absPath == blocked {
 			return "", fmt.Errorf("禁止访问系统路径: %s", absPath)
@@ -72,19 +80,69 @@ func ValidateAndCleanPath(rawPath string) (string, error) {
 func IsPathInside(parent, child string) bool {
 	cleanParent := filepath.Clean(parent)
 	cleanChild := filepath.Clean(child)
-	return strings.HasPrefix(cleanChild, cleanParent+string(os.PathSeparator))
+	prefix := cleanParent + string(os.PathSeparator)
+	if runtime.GOOS == "windows" {
+		return strings.HasPrefix(strings.ToLower(cleanChild), strings.ToLower(prefix))
+	}
+	return strings.HasPrefix(cleanChild, prefix)
+}
+// PathHasPrefix 检查 path 是否以 prefix 开头，Windows 上大小写不敏感
+func PathHasPrefix(path, prefix string) bool {
+	prefixWithSep := prefix + string(os.PathSeparator)
+	if runtime.GOOS == "windows" {
+		return strings.HasPrefix(strings.ToLower(path), strings.ToLower(prefixWithSep)) || path == prefix
+	}
+	return strings.HasPrefix(path, prefixWithSep) || path == prefix
 }
+
+
 
 // SanitizeUploadFilename 清理上传文件名，去除目录组件和危险字符
 func SanitizeUploadFilename(filename string) string {
 	base := filepath.Base(filename)
 	base = strings.ReplaceAll(base, "\x00", "")
+	base = strings.TrimRight(base, " .")
 
 	if base == "" || base == "." || base == ".." {
 		return "unnamed"
 	}
 
+	if runtime.GOOS == "windows" {
+		upper := strings.ToUpper(strings.TrimSuffix(base, filepath.Ext(base)))
+		switch upper {
+		case "CON", "PRN", "AUX", "NUL":
+			return "unnamed"
+		}
+		if (strings.HasPrefix(upper, "COM") || strings.HasPrefix(upper, "LPT")) && len(upper) >= 4 {
+			if n, err := strconv.Atoi(upper[3:]); err == nil && n >= 1 && n <= 9 {
+				return "unnamed"
+			}
+		}
+	}
+
 	return base
+}
+
+// SanitizeUploadRelPath 清理上传文件的相对路径，保留目录结构但验证安全性
+func SanitizeUploadRelPath(filename string) (string, bool) {
+	filename = strings.ReplaceAll(filename, "\x00", "")
+	filename = strings.ReplaceAll(filename, "\\", "/")
+	parts := strings.Split(filename, "/")
+	var clean []string
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" || p == "." {
+			continue
+		}
+		if p == ".." {
+			return "", false
+		}
+		clean = append(clean, p)
+	}
+	if len(clean) == 0 {
+		return "unnamed", true
+	}
+	return filepath.Join(clean...), true
 }
 
 type FileInfo struct {
@@ -139,6 +197,10 @@ func RenameFile(oldPath, newPath string) error {
 
 // SafeMove 安全移动文件，支持跨文件系统（跨分区）
 func SafeMove(srcPath, dstPath string) error {
+	if filepath.Clean(srcPath) == filepath.Clean(dstPath) {
+		return fmt.Errorf("源路径和目标路径不能相同")
+	}
+
 	if IsPathInside(srcPath, dstPath) {
 		return fmt.Errorf("不能移动到自身内部")
 	}
@@ -154,16 +216,18 @@ func SafeMove(srcPath, dstPath string) error {
 
 	if srcInfo.IsDir() {
 		if err := copyDirRecursive(srcPath, dstPath); err != nil {
+			_ = os.RemoveAll(dstPath)
 			return fmt.Errorf("复制目录失败: %w", err)
 		}
 	} else {
 		if err := CopyFile(srcPath, dstPath); err != nil {
+			_ = os.Remove(dstPath)
 			return fmt.Errorf("复制文件失败: %w", err)
 		}
 	}
 
 	if err := os.RemoveAll(srcPath); err != nil {
-		return fmt.Errorf("删除源文件失败: %w", err)
+		return fmt.Errorf("移动完成但删除源文件失败，请手动清理: %w", err)
 	}
 
 	return nil
@@ -301,6 +365,10 @@ func CopyFile(srcPath, dstPath string) error {
 	}
 	defer srcFile.Close()
 
+	// 检查目标不是符号链接，防止跟随链接覆写
+	if fi, err := os.Lstat(dstPath); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("目标路径是符号链接，禁止覆写")
+	}
 	dstFile, err := os.Create(dstPath)
 	if err != nil {
 		return fmt.Errorf("创建目标文件失败: %w", err)
@@ -308,6 +376,7 @@ func CopyFile(srcPath, dstPath string) error {
 	defer dstFile.Close()
 
 	if _, err := io.Copy(dstFile, srcFile); err != nil {
+		os.Remove(dstPath)
 		return fmt.Errorf("复制文件内容失败: %w", err)
 	}
 
@@ -327,13 +396,24 @@ func GetFileMode(filePath string) (os.FileMode, error) {
 	return fileInfo.Mode().Perm(), nil
 }
 
-// ReadFileToString 读取文件内容到字符串
-func ReadFileToString(filePath string) (string, error) {
+// isBinaryContent 检测数据是否为二进制内容
+func isBinaryContent(data []byte) bool {
+	checkLen := len(data)
+	if checkLen > 512 {
+		checkLen = 512
+	}
+	return bytes.ContainsRune(data[:checkLen], '\x00')
+}
+
+// ReadFileContent 读取文件内容，同时检测是否为文本文件
+func ReadFileContent(filePath string) (string, bool, error) {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
-		return "", fmt.Errorf("读取文件失败: %w", err)
+		return "", false, fmt.Errorf("读取文件失败: %w", err)
 	}
-	return string(data), nil
+
+	isText := !isBinaryContent(data)
+	return string(data), isText, nil
 }
 
 // WriteStringToFile 将字符串写入文件
@@ -359,24 +439,62 @@ func AppendStringToFile(filePath, content string) error {
 	return nil
 }
 
-// FindFiles 在目录中查找匹配的文件
-func FindFiles(root, pattern string) ([]string, error) {
-	var matches []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
+// FindFiles 在目录中查找匹配的文件，支持最大结果数限制
+// SearchItem 搜索结果条目
+type SearchItem struct {
+	Path    string `json:"fullPath"`
+	Name    string `json:"name"`
+	IsDir   bool   `json:"isDir"`
+	Size    int64  `json:"size"`
+	ModTime string `json:"modTime"`
+	Mode    string `json:"mode"`
+}
+
+func FindFiles(root, pattern string, maxResults, maxDepth int) ([]SearchItem, error) {
+	if maxDepth <= 0 {
+		maxDepth = 10
+	}
+
+	var matches []SearchItem
+	rootDepth := strings.Count(filepath.Clean(root), string(os.PathSeparator))
+
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
 			return nil
 		}
-		if matched, err := filepath.Match(pattern, d.Name()); err != nil {
-			return err
-		} else if matched {
-			matches = append(matches, path)
+
+		// 深度限制
+		currentDepth := strings.Count(filepath.Clean(path), string(os.PathSeparator))
+		if currentDepth-rootDepth > maxDepth {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
+		if strings.Contains(d.Name(), pattern) {
+			info, infoErr := d.Info()
+			if infoErr != nil {
+				return nil
+			}
+			matches = append(matches, SearchItem{
+				Path:    path,
+				Name:    d.Name(),
+				IsDir:   d.IsDir(),
+				Size:    info.Size(),
+				ModTime: info.ModTime().Format("2006-01-02 15:04:05"),
+				Mode:    info.Mode().String(),
+			})
+			if len(matches) >= maxResults {
+				return errMaxResults
+			}
 		}
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, errMaxResults) {
+			return matches, nil
+		}
 		return nil, fmt.Errorf("查找文件失败: %w", err)
 	}
 	return matches, nil
@@ -410,43 +528,97 @@ func GetRootDirectory() string {
 
 // ZipDirectory 将目录压缩成 ZIP 文件
 func ZipDirectory(sourceDir, destZip string) error {
-	return archiver.Archive([]string{sourceDir}, destZip)
+	f, err := os.Create(destZip)
+	if err != nil {
+		return fmt.Errorf("创建ZIP文件失败: %w", err)
+	}
+	if err := StreamZipDirectory(sourceDir, f); err != nil {
+		f.Close()
+		os.Remove(destZip)
+		return err
+	}
+	return f.Close()
 }
 
-// UnzipDirectory 将 ZIP 文件解压到指定目录（带 Zip Slip 防护）
+// extractZipToDir 手动解压 ZIP 文件到指定目录，带路径校验和单文件大小限制
+func extractZipToDir(zipPath, destDir string) error {
+	r, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return fmt.Errorf("打开ZIP文件失败: %w", err)
+	}
+	defer r.Close()
+
+	cleanDest := filepath.Clean(destDir)
+
+	for _, f := range r.File {
+		if strings.Contains(f.Name, "..") {
+			return fmt.Errorf("不安全的文件路径: %s", f.Name)
+		}
+		fpath := filepath.Join(destDir, f.Name)
+		cleanTarget := filepath.Clean(fpath)
+		if !PathHasPrefix(cleanTarget, cleanDest) {
+			return fmt.Errorf("不安全的文件路径: %s", f.Name)
+		}
+
+		if f.FileInfo().IsDir() {
+			if err := os.MkdirAll(fpath, f.Mode()); err != nil {
+				return fmt.Errorf("创建目录失败 %s: %w", fpath, err)
+			}
+			continue
+		}
+
+		if err := os.MkdirAll(filepath.Dir(fpath), 0755); err != nil {
+			return fmt.Errorf("创建父目录失败: %w", err)
+		}
+
+		rc, err := f.Open()
+		if err != nil {
+			return fmt.Errorf("打开压缩文件失败 %s: %w", f.Name, err)
+		}
+
+		outFile, err := os.OpenFile(fpath, os.O_CREATE|os.O_WRONLY, f.Mode())
+		if err != nil {
+			rc.Close()
+			return fmt.Errorf("创建文件失败 %s: %w", fpath, err)
+		}
+
+		limited := io.LimitReader(rc, maxPerFileSize+1)
+		written, err := io.Copy(outFile, limited)
+		rc.Close()
+		outFile.Close()
+
+		if err != nil {
+			return fmt.Errorf("写入文件失败 %s: %w", fpath, err)
+		}
+		if written > maxPerFileSize {
+			os.Remove(fpath)
+			return fmt.Errorf("单体文件大小超过限制 (%d GB)", maxPerFileSize/(1<<30))
+		}
+	}
+
+	return nil
+}
+
+// UnzipDirectory 将 ZIP 文件解压到指定目录（带 Zip Slip 防护和大小限制）
+// 两阶段处理：先校验再写入，避免部分写入导致目标目录数据丢失
 func UnzipDirectory(zipFile, destDir string) error {
-	tmpDir := destDir + ".tmp_extract"
+	tmpDir, err := os.MkdirTemp(filepath.Dir(destDir), "unzip-*")
+	if err != nil {
+		return fmt.Errorf("创建临时目录失败: %w", err)
+	}
 	defer os.RemoveAll(tmpDir)
 
-	if err := archiver.Unarchive(zipFile, tmpDir); err != nil {
+	if err := extractZipToDir(zipFile, tmpDir); err != nil {
 		return fmt.Errorf("解压失败: %w", err)
 	}
 
-	// 校验解压后的文件路径安全性（防止 Zip Slip）
 	cleanDest := filepath.Clean(destDir)
-	err := filepath.Walk(tmpDir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		relPath, err := filepath.Rel(tmpDir, path)
-		if err != nil {
-			return err
-		}
-		targetPath := filepath.Join(destDir, relPath)
-		cleanTarget := filepath.Clean(targetPath)
-		if !strings.HasPrefix(cleanTarget, cleanDest+string(os.PathSeparator)) && cleanTarget != cleanDest {
-			return fmt.Errorf("检测到不安全的文件路径: %s", relPath)
-		}
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("解压校验失败: %w", err)
-	}
+	var totalSize int64
 
-	// 校验通过，移动到目标目录
-	return filepath.Walk(tmpDir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
+	// 阶段一：校验路径安全 + 统计大小（不写入目标目录）
+	err = filepath.WalkDir(tmpDir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
 		relPath, err := filepath.Rel(tmpDir, path)
 		if err != nil {
@@ -455,16 +627,65 @@ func UnzipDirectory(zipFile, destDir string) error {
 		if relPath == "." {
 			return nil
 		}
+
+		info, errInfo := d.Info()
+		if errInfo != nil {
+			return nil
+		}
+		targetPath := filepath.Join(destDir, relPath)
+		cleanTarget := filepath.Clean(targetPath)
+		if !PathHasPrefix(cleanTarget, cleanDest) {
+			return fmt.Errorf("检测到不安全的文件路径: %s", relPath)
+		}
+
+		if !info.IsDir() {
+			totalSize += info.Size()
+			if totalSize > maxUnzipSize {
+				return fmt.Errorf("解压后文件总大小超过限制 (%d GB)", maxUnzipSize/(1<<30))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	// 阶段二：校验通过，移动文件到目标目录
+	return filepath.WalkDir(tmpDir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		relPath, err := filepath.Rel(tmpDir, path)
+		if err != nil {
+			return err
+		}
+		if relPath == "." {
+			return nil
+		}
+
+		info, errInfo := d.Info()
+		if errInfo != nil {
+			return nil
+		}
 		targetPath := filepath.Join(destDir, relPath)
 		if info.IsDir() {
 			return os.MkdirAll(targetPath, info.Mode())
+		}
+		if _, err := os.Stat(targetPath); err == nil {
+			return nil
 		}
 		return CopyFile(path, targetPath)
 	})
 }
 
-// ExtractTarGz 解压 tar.gz 文件到指定目录
+// ExtractTarGz 解压 tar.gz 文件到指定目录（两阶段：先解压到临时目录，校验后再移动到目标）
 func ExtractTarGz(tarGzPath, destDir string) error {
+	tmpDir, err := os.MkdirTemp(filepath.Dir(destDir), "tar-*")
+	if err != nil {
+		return fmt.Errorf("创建临时目录失败: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
 	file, err := os.Open(tarGzPath)
 	if err != nil {
 		return fmt.Errorf("无法打开文件: %w", err)
@@ -478,10 +699,7 @@ func ExtractTarGz(tarGzPath, destDir string) error {
 	defer gzReader.Close()
 
 	tarReader := tar.NewReader(gzReader)
-
-	if err := os.MkdirAll(destDir, 0755); err != nil {
-		return fmt.Errorf("创建目标目录失败: %w", err)
-	}
+	cleanTmp := filepath.Clean(tmpDir)
 
 	for {
 		header, err := tarReader.Next()
@@ -492,10 +710,9 @@ func ExtractTarGz(tarGzPath, destDir string) error {
 			return fmt.Errorf("读取 tar 内容失败: %w", err)
 		}
 
-		targetPath := filepath.Join(destDir, header.Name)
-
-		// 防止路径遍历攻击
-		if !strings.HasPrefix(filepath.Clean(targetPath), filepath.Clean(destDir)+string(os.PathSeparator)) {
+		targetPath := filepath.Join(tmpDir, header.Name)
+		cleanTarget := filepath.Clean(targetPath)
+		if !PathHasPrefix(cleanTarget, cleanTmp) {
 			return fmt.Errorf("不安全的文件路径: %s", header.Name)
 		}
 
@@ -504,36 +721,120 @@ func ExtractTarGz(tarGzPath, destDir string) error {
 			if err := os.MkdirAll(targetPath, os.FileMode(header.Mode)); err != nil {
 				return fmt.Errorf("创建目录失败 %s: %w", targetPath, err)
 			}
-
 		case tar.TypeReg:
 			if err := os.MkdirAll(filepath.Dir(targetPath), 0755); err != nil {
 				return fmt.Errorf("创建父目录失败 %s: %w", filepath.Dir(targetPath), err)
 			}
-
 			outFile, err := os.OpenFile(targetPath, os.O_CREATE|os.O_WRONLY, os.FileMode(header.Mode))
 			if err != nil {
 				return fmt.Errorf("创建文件失败 %s: %w", targetPath, err)
 			}
-
-			if _, err := io.Copy(outFile, tarReader); err != nil {
+			limited := io.LimitReader(tarReader, maxPerFileSize+1)
+			written, err := io.Copy(outFile, limited)
+			if written > maxPerFileSize {
+				outFile.Close()
+				os.Remove(targetPath)
+				return fmt.Errorf("单个文件大小超过限制 (%d GB)", maxPerFileSize/(1<<30))
+			}
+			if err != nil {
 				outFile.Close()
 				return fmt.Errorf("写入文件内容失败 %s: %w", targetPath, err)
 			}
 			outFile.Close()
-
 		case tar.TypeSymlink:
+			if runtime.GOOS == "windows" {
+				continue
+			}
+			linkDest := filepath.Join(filepath.Dir(targetPath), header.Linkname)
+			if !PathHasPrefix(filepath.Clean(linkDest), cleanTmp) {
+				return fmt.Errorf("不安全的符号链接目标: %s -> %s", header.Name, header.Linkname)
+			}
 			if err := os.Symlink(header.Linkname, targetPath); err != nil {
 				return fmt.Errorf("创建符号链接失败 %s: %w", targetPath, err)
 			}
 		}
 	}
 
-	return nil
+	// 阶段一：校验路径安全 + 统计大小
+	cleanDest := filepath.Clean(destDir)
+	var totalSize int64
+	err = filepath.WalkDir(tmpDir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		relPath, err := filepath.Rel(tmpDir, path)
+		if err != nil {
+			return err
+		}
+		if relPath == "." {
+			return nil
+		}
+		info, errInfo := d.Info()
+		if errInfo != nil {
+			return nil
+		}
+		targetPath := filepath.Join(destDir, relPath)
+		cleanTarget := filepath.Clean(targetPath)
+		if !PathHasPrefix(cleanTarget, cleanDest) {
+			return fmt.Errorf("检测到不安全的文件路径: %s", relPath)
+		}
+		if !info.IsDir() {
+			totalSize += info.Size()
+			if totalSize > maxUnzipSize {
+				return fmt.Errorf("解压后文件总大小超过限制 (%d GB)", maxUnzipSize/(1<<30))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	// 阶段二：校验通过，移动文件到目标目录
+	return filepath.WalkDir(tmpDir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		relPath, err := filepath.Rel(tmpDir, path)
+		if err != nil {
+			return err
+		}
+		if relPath == "." {
+			return nil
+		}
+		info, errInfo := d.Info()
+		if errInfo != nil {
+			return nil
+		}
+		targetPath := filepath.Join(destDir, relPath)
+		if info.IsDir() {
+			return os.MkdirAll(targetPath, info.Mode())
+		}
+		// handle symlinks: validate and recreate in destination
+		if info.Mode()&os.ModeSymlink != 0 {
+			resolved, err := filepath.EvalSymlinks(path)
+			if err != nil || (!strings.HasPrefix(resolved, cleanTmp+string(os.PathSeparator)) && resolved != cleanTmp) {
+				return nil
+			}
+			if _, err := os.Stat(targetPath); err == nil {
+				return nil
+			}
+			linkTarget, err := os.Readlink(path)
+			if err != nil {
+				return nil
+			}
+			return os.Symlink(linkTarget, targetPath)
+		}
+		if _, err := os.Stat(targetPath); err == nil {
+			return nil
+		}
+		return CopyFile(path, targetPath)
+	})
 }
 
 // MoveFiles 移动源目录中的文件到目标目录
 func MoveFiles(srcDir, destDir string, recursive, flatten bool) error {
-	if _, err := os.Stat(srcDir); os.IsNotExist(err) {
+	if _, err := os.Stat(srcDir); errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("源目录不存在: %s", srcDir)
 	}
 
@@ -541,13 +842,18 @@ func MoveFiles(srcDir, destDir string, recursive, flatten bool) error {
 		return fmt.Errorf("创建目标目录失败: %w", err)
 	}
 
-	return filepath.Walk(srcDir, func(path string, info os.FileInfo, err error) error {
+	return filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("访问路径失败 %s: %w", path, err)
 		}
 
 		if path == srcDir {
 			return nil
+		}
+
+		info, err := d.Info()
+		if err != nil {
+			return fmt.Errorf("获取文件信息失败 %s: %w", path, err)
 		}
 
 		if info.IsDir() && !recursive {
@@ -608,7 +914,6 @@ func GetDirectorySize(dirPath string) (int64, error) {
 	var totalSize int64
 	err := filepath.WalkDir(dirPath, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			// 跳过不可访问的条目，继续计算
 			return nil
 		}
 		if !d.IsDir() {
@@ -683,4 +988,144 @@ func GetAvailableDrives() ([]DriveInfo, error) {
 	}
 
 	return drives, nil
+}
+
+// TouchFile 创建空文件（如已存在则不修改内容）
+func TouchFile(path string) error {
+	f, err := os.OpenFile(path, os.O_RDONLY|os.O_CREATE, 0644)
+	if err != nil {
+		return fmt.Errorf("创建文件失败: %w", err)
+	}
+	f.Close()
+	return nil
+}
+
+// ComputeFileHash 计算文件哈希值，支持 sha256 和 md5
+func ComputeFileHash(path, algorithm string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("打开文件失败: %w", err)
+	}
+	defer f.Close()
+
+	switch strings.ToLower(algorithm) {
+	case "md5":
+		h := md5.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return "", fmt.Errorf("计算MD5失败: %w", err)
+		}
+		return hex.EncodeToString(h.Sum(nil)), nil
+	case "sha256", "":
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return "", fmt.Errorf("计算SHA256失败: %w", err)
+		}
+		return hex.EncodeToString(h.Sum(nil)), nil
+	default:
+		return "", fmt.Errorf("不支持的算法: %s，仅支持 sha256 和 md5", algorithm)
+	}
+}
+
+// GetFileMimeType 检测文件的 MIME 类型
+func GetFileMimeType(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return "application/octet-stream"
+	}
+	defer f.Close()
+
+	buf := make([]byte, 512)
+	n, err := f.Read(buf)
+	if err != nil {
+		return "application/octet-stream"
+	}
+
+	mimeType := http.DetectContentType(buf[:n])
+	if mimeType == "application/octet-stream" {
+		ext := strings.ToLower(filepath.Ext(path))
+		switch ext {
+		case ".json":
+			return "application/json"
+		case ".xml":
+			return "application/xml"
+		case ".html", ".htm":
+			return "text/html"
+		case ".css":
+			return "text/css"
+		case ".js":
+			return "application/javascript"
+		case ".txt", ".log", ".cfg", ".conf", ".ini":
+			return "text/plain"
+		case ".md":
+			return "text/markdown"
+		case ".yaml", ".yml":
+			return "application/x-yaml"
+		case ".pdf":
+			return "application/pdf"
+		case ".zip":
+			return "application/zip"
+		}
+	}
+
+	return mimeType
+}
+
+// StreamZipDirectory 流式压缩目录到 writer，不产生临时文件
+func StreamZipDirectory(sourceDir string, w io.Writer) error {
+	zw := zip.NewWriter(w)
+	
+	baseName := filepath.Base(sourceDir)
+
+	err := filepath.WalkDir(sourceDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+
+		relPath, err := filepath.Rel(sourceDir, path)
+		if err != nil {
+			return fmt.Errorf("计算相对路径失败 %s: %w", path, err)
+		}
+		if relPath == "." {
+			return nil
+		}
+
+		zipName := filepath.Join(baseName, relPath)
+		zipName = strings.ReplaceAll(zipName, `\`, "/")
+
+		if d.IsDir() {
+			_, err := zw.Create(zipName + "/")
+			return err
+		}
+
+		info, err := d.Info()
+		if err != nil {
+			return fmt.Errorf("获取文件信息失败 %s: %w", path, err)
+		}
+
+		header, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return err
+		}
+		header.Name = zipName
+		header.Method = zip.Deflate
+
+		writer, err := zw.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+
+		f, err := os.Open(path)
+		if err != nil {
+			return fmt.Errorf("打开文件失败 %s: %w", path, err)
+		}
+		_, err = io.Copy(writer, f)
+		f.Close()
+		return err
+	})
+
+	if err != nil {
+		zw.Close()
+		return err
+	}
+	return zw.Close()
 }

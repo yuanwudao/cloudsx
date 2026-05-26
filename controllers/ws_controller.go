@@ -19,7 +19,6 @@ import (
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
@@ -117,9 +116,7 @@ func (c *WSController) HandleTerminalWS(ctx *gin.Context) {
 	uid, _ := utils.GetCurrentUID(ctx)
 	if uid > 0 && c.db != nil {
 		go func() {
-			if err := models.CreateLogAdmin(c.db, uid, "开启了 Web 终端"); err != nil {
-				log.Printf("记录终端日志失败: %v", err)
-			}
+			utils.WriteAuditLog(c.db, ctx, "开启了 Web 终端")
 		}()
 	}
 

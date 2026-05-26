@@ -21,13 +21,6 @@ func NewFtpController(db *gorm.DB) *FtpController {
 	return &FtpController{db: db}
 }
 
-func (fc *FtpController) writeAuditLog(c *gin.Context, content string) {
-	userID, err := utils.GetCurrentUID(c)
-	if err != nil {
-		return
-	}
-	_ = models.CreateLogAdmin(fc.db, userID, content)
-}
 
 // CreateUser 创建FTP用户
 func (fc *FtpController) CreateUser(c *gin.Context) {
@@ -50,7 +43,7 @@ func (fc *FtpController) CreateUser(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "创建了FTP用户: "+req.Username)
+	utils.WriteAuditLog(fc.db, c, "创建了FTP用户: "+req.Username)
 
 	c.JSON(http.StatusOK, result)
 }
@@ -65,7 +58,7 @@ func (fc *FtpController) DeleteUser(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "删除了FTP用户: "+name)
+	utils.WriteAuditLog(fc.db, c, "删除了FTP用户: "+name)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -100,7 +93,7 @@ func (fc *FtpController) UpdateUser(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "更新了FTP用户: "+req.Username)
+	utils.WriteAuditLog(fc.db, c, "更新了FTP用户: "+req.Username)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -124,7 +117,7 @@ func (fc *FtpController) UpdatePassword(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "修改了FTP用户密码: "+req.Name)
+	utils.WriteAuditLog(fc.db, c, "修改了FTP用户密码: "+req.Name)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -238,7 +231,7 @@ func (fc *FtpController) SyncFtpUsers(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "同步了FTP用户")
+	utils.WriteAuditLog(fc.db, c, "同步了FTP用户")
 
 	c.JSON(http.StatusOK, gin.H{})
 }

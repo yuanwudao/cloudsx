@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
@@ -25,13 +24,6 @@ func NewCrontabController(db *gorm.DB) *CrontabController {
 	}
 }
 
-func (fc *CrontabController) writeAuditLog(c *gin.Context, content string) {
-	userID, err := utils.GetCurrentUID(c)
-	if err != nil {
-		return
-	}
-	_ = models.CreateLogAdmin(fc.db, userID, content)
-}
 
 // AddTask 添加一个新的定时任务
 func (fc *CrontabController) AddTask(c *gin.Context) {
@@ -64,7 +56,7 @@ func (fc *CrontabController) AddTask(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "添加了定时任务: "+req.Name)
+	utils.WriteAuditLog(fc.db, c, "添加了定时任务: "+req.Name)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -83,7 +75,7 @@ func (fc *CrontabController) RemoveTask(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "删除了定时任务: "+name)
+	utils.WriteAuditLog(fc.db, c, "删除了定时任务: "+name)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -126,7 +118,7 @@ func (fc *CrontabController) UpdateTask(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "更新了定时任务: "+name)
+	utils.WriteAuditLog(fc.db, c, "更新了定时任务: "+name)
 
 	c.JSON(http.StatusOK, gin.H{})
 }

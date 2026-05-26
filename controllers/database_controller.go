@@ -24,13 +24,6 @@ func NewDatabaseController(db *gorm.DB) *DatabaseController {
 	return &DatabaseController{db: db}
 }
 
-func (uc *DatabaseController) writeAuditLog(c *gin.Context, content string) {
-	userID, err := utils.GetCurrentUID(c)
-	if err != nil {
-		return
-	}
-	_ = models.CreateLogAdmin(uc.db, userID, content)
-}
 
 // GetDatabaseList 获取数据库凭证列表
 func (uc *DatabaseController) GetDatabaseList(c *gin.Context) {
@@ -157,7 +150,7 @@ func (uc *DatabaseController) Create(c *gin.Context) {
 		return
 	}
 
-	uc.writeAuditLog(c, "创建了数据库凭证: "+req.Name)
+	utils.WriteAuditLog(uc.db, c, "创建了数据库凭证: "+req.Name)
 
 	c.JSON(http.StatusOK, gin.H{
 		"id":     credential.ID,
@@ -248,7 +241,7 @@ func (uc *DatabaseController) Update(c *gin.Context) {
 		return
 	}
 
-	uc.writeAuditLog(c, "更新了数据库凭证: "+strconv.Itoa(int(id)))
+	utils.WriteAuditLog(uc.db, c, "更新了数据库凭证: "+strconv.Itoa(int(id)))
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -279,7 +272,7 @@ func (uc *DatabaseController) Delete(c *gin.Context) {
 		return
 	}
 
-	uc.writeAuditLog(c, "删除了数据库凭证: "+strconv.Itoa(int(id)))
+	utils.WriteAuditLog(uc.db, c, "删除了数据库凭证: "+strconv.Itoa(int(id)))
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -311,7 +304,7 @@ func (uc *DatabaseController) TestConnection(c *gin.Context) {
 		return
 	}
 
-	uc.writeAuditLog(c, "测试了数据库连接: "+strconv.Itoa(int(id)))
+	utils.WriteAuditLog(uc.db, c, "测试了数据库连接: "+strconv.Itoa(int(id)))
 
 	c.JSON(http.StatusOK, gin.H{})
 }

@@ -81,6 +81,7 @@ func main() {
 
 
 	engine := gin.Default()
+	engine.MaxMultipartMemory = 32 << 20 // 32MB 内存缓冲，超过则写临时文件
 	webPrefix := config.Get().Web
 	if webPrefix != "" {
 		webSub, _ := fs.Sub(webFS, "web")
@@ -259,9 +260,18 @@ func startMonitorTicker(ctx context.Context, monitor *models.MonitorModel, port 
 	}
 }
 
+func getLogRetention() int {
+	cfg := config.Get()
+	if cfg != nil && cfg.LogRetention > 0 {
+		return cfg.LogRetention
+	}
+	return 90
+}
+
 func startLogCleanup(ctx context.Context, db *gorm.DB) {
-	if err := models.CleanOldLogs(db, 90); err != nil {
-		utils.PrintRed("清理历史日志失败: %v", err)
+			archiveDir := filepath.Join(filepath.Dir(config.Get().Database), "archives")
+			if err := models.ArchiveAndCleanOldLogs(db, getLogRetention(), archiveDir); err != nil {
+				utils.PrintRed("归档/清理历史日志失败: %v", err)
 	}
 
 	ticker := time.NewTicker(24 * time.Hour)
@@ -272,8 +282,9 @@ func startLogCleanup(ctx context.Context, db *gorm.DB) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := models.CleanOldLogs(db, 90); err != nil {
-				utils.PrintRed("清理历史日志失败: %v", err)
+			archiveDir := filepath.Join(filepath.Dir(config.Get().Database), "archives")
+			if err := models.ArchiveAndCleanOldLogs(db, getLogRetention(), archiveDir); err != nil {
+				utils.PrintRed("归档/清理历史日志失败: %v", err)
 			}
 		}
 	}

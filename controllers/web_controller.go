@@ -14,7 +14,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nabin13862715183/cloudsx/config"
-	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
@@ -198,13 +197,6 @@ func NewWebController(db *gorm.DB) *WebController {
 	return &WebController{db: db}
 }
 
-func (fc *WebController) writeAuditLog(c *gin.Context, content string) {
-	userID, err := utils.GetCurrentUID(c)
-	if err != nil {
-		return
-	}
-	_ = models.CreateLogAdmin(fc.db, userID, content)
-}
 
 // isAllowedConfigPath validates that the given path is within allowed directories.
 func isAllowedConfigPath(path string) bool {
@@ -606,7 +598,7 @@ func (fc *WebController) AddWeb(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "添加了网站: "+strings.Join(webConfig.Domain, ","))
+	utils.WriteAuditLog(fc.db, c, "添加了网站: "+strings.Join(webConfig.Domain, ","))
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -645,7 +637,7 @@ func (fc *WebController) DeleteWeb(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "删除了网站: "+name)
+	utils.WriteAuditLog(fc.db, c, "删除了网站: "+name)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -708,7 +700,7 @@ func (fc *WebController) UpdateWeb(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "更新了网站: "+name)
+	utils.WriteAuditLog(fc.db, c, "更新了网站: "+name)
 
 	c.JSON(http.StatusOK, gin.H{})
 }

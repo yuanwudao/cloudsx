@@ -53,8 +53,7 @@ func (uc *UserController) CreateUser(c *gin.Context) {
 		return
 	}
 
-	userID, _ := utils.GetCurrentUID(c)
-	models.CreateLogAdmin(uc.db, userID, "创建了用户："+createdUser.Name)
+	utils.WriteAuditLog(uc.db, c, "创建了用户: "+createdUser.Name)
 
 	c.JSON(http.StatusOK, gin.H{
 		"id":   createdUser.ID,
@@ -97,8 +96,7 @@ func (uc *UserController) UpdateUser(c *gin.Context) {
 		return
 	}
 
-	userID, _ := utils.GetCurrentUID(c)
-	models.CreateLogAdmin(uc.db, userID, "更新了用户："+createdUser.Name+"的密码")
+	utils.WriteAuditLog(uc.db, c, "更新了用户: "+createdUser.Name+" 的密码")
 
 	c.JSON(http.StatusOK, gin.H{
 		"id":   createdUser.ID,
@@ -129,8 +127,7 @@ func (uc *UserController) DeleteUser(c *gin.Context) {
 		return
 	}
 
-	userID, _ := utils.GetCurrentUID(c)
-	models.CreateLogAdmin(uc.db, userID, "删除了用户："+queryUser.Name)
+	utils.WriteAuditLog(uc.db, c, "删除了用户: "+queryUser.Name)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -157,8 +154,7 @@ func (uc *UserController) LogoutUser(c *gin.Context) {
 		return
 	}
 
-	userID, _ := utils.GetCurrentUID(c)
-	models.CreateLogAdmin(uc.db, userID, "退出了登录")
+	utils.WriteAuditLog(uc.db, c, "退出了登录")
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -275,7 +271,7 @@ func (uc *UserController) LoginUserByAccount(c *gin.Context) {
 		return
 	}
 
-	models.CreateLogAdmin(uc.db, loginResp.UserID, "登录了系统")
+	utils.WriteAuditLog(uc.db, c, "登录了系统")
 
 	c.JSON(http.StatusOK, loginResp)
 }

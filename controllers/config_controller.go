@@ -11,7 +11,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/nabin13862715183/cloudsx/config"
-	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
@@ -27,13 +26,6 @@ func NewConfigController(db *gorm.DB) *ConfigController {
 	return &ConfigController{db: db}
 }
 
-func (uc *ConfigController) writeAuditLog(c *gin.Context, content string) {
-	userID, err := utils.GetCurrentUID(c)
-	if err != nil {
-		return
-	}
-	_ = models.CreateLogAdmin(uc.db, userID, content)
-}
 
 // GetConfig 获取配置信息
 func (uc *ConfigController) GetConfig(c *gin.Context) {
@@ -87,7 +79,7 @@ func (uc *ConfigController) SetConfig(c *gin.Context) {
 		return
 	}
 
-	uc.writeAuditLog(c, "更新了系统配置")
+	utils.WriteAuditLog(uc.db, c, "更新了系统配置")
 
 	c.JSON(http.StatusOK, gin.H{
 		"updated":  updated,
@@ -167,7 +159,7 @@ func (uc *ConfigController) AppUpdate(c *gin.Context) {
 		return
 	}
 
-	uc.writeAuditLog(c, "更新了系统版本")
+	utils.WriteAuditLog(uc.db, c, "更新了系统版本")
 
 	c.JSON(http.StatusOK, gin.H{})
 

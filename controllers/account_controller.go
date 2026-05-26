@@ -8,7 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
@@ -30,14 +29,6 @@ func NewAccountController(db *gorm.DB) *AccountController {
 	return &AccountController{db: db}
 }
 
-// writeAuditLog 记录操作审计日志
-func (ac *AccountController) writeAuditLog(c *gin.Context, content string) {
-	userID, err := utils.GetCurrentUID(c)
-	if err != nil {
-		return
-	}
-	_ = models.CreateLogAdmin(ac.db, userID, content)
-}
 
 // CreateAccountRequest 创建系统用户请求
 type CreateAccountRequest struct {
@@ -129,7 +120,7 @@ func (ac *AccountController) Create(c *gin.Context) {
 		return
 	}
 
-	ac.writeAuditLog(c, "创建了系统用户: "+req.Username)
+	utils.WriteAuditLog(ac.db, c, "创建了系统用户: "+req.Username)
 
 	resp := gin.H{"username": req.Username}
 	if password != "" {
@@ -196,7 +187,7 @@ func (ac *AccountController) Update(c *gin.Context) {
 		}
 	}
 
-	ac.writeAuditLog(c, strings.Join(logParts, ", "))
+	utils.WriteAuditLog(ac.db, c, strings.Join(logParts, ", "))
 	c.JSON(http.StatusOK, gin.H{})
 }
 
@@ -235,6 +226,6 @@ func (ac *AccountController) Delete(c *gin.Context) {
 		return
 	}
 
-	ac.writeAuditLog(c, "删除了系统用户: "+username)
+	utils.WriteAuditLog(ac.db, c, "删除了系统用户: "+username)
 	c.JSON(http.StatusOK, gin.H{})
 }

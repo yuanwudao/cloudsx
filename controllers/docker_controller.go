@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"github.com/nabin13862715183/cloudsx/config"
 	"github.com/nabin13862715183/cloudsx/utils"
@@ -26,11 +27,12 @@ type DockerController struct {
 	mu          sync.Mutex
 	helper      *utils.DockerHelper
 	lastPingOk  time.Time
+	db          *gorm.DB
 }
 
 // NewDockerController 创建Docker控制器实例
-func NewDockerController() *DockerController {
-	return &DockerController{}
+func NewDockerController(db *gorm.DB) *DockerController {
+	return &DockerController{db: db}
 }
 
 // getHelper 获取共享的Docker客户端，懒加载+自动重连
@@ -135,6 +137,7 @@ func (uc *DockerController) CreateContainer(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "创建了容器: "+request.Name+" ("+request.Image+")")
 	c.JSON(http.StatusOK, gin.H{"containerID": containerID})
 }
 
@@ -157,6 +160,7 @@ func (uc *DockerController) StartContainer(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "启动了容器: "+containerID)
 	c.JSON(http.StatusOK, gin.H{})
 }
 
@@ -190,6 +194,7 @@ func (uc *DockerController) RenameContainer(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	utils.WriteAuditLog(uc.db, c, "重命名了容器: "+containerID+" -> "+req.NewName)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -408,6 +413,7 @@ func (uc *DockerController) StopContainer(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "停止了容器: "+containerID)
 	c.JSON(http.StatusOK, gin.H{})
 }
 
@@ -437,6 +443,7 @@ func (uc *DockerController) RemoveContainer(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "删除了容器: "+containerID)
 	c.JSON(http.StatusOK, gin.H{})
 }
 
@@ -467,6 +474,7 @@ func (uc *DockerController) RestartContainer(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "重启了容器: "+containerID)
 	c.JSON(http.StatusOK, gin.H{})
 }
 
@@ -500,6 +508,7 @@ func (uc *DockerController) PullImage(c *gin.Context) {
 		return
 	}
 	defer resp.Close()
+	utils.WriteAuditLog(uc.db, c, "拉取了镜像: "+image)
 
 	c.Header("Content-Type", "application/json")
 	c.Status(http.StatusOK)
@@ -555,6 +564,7 @@ func (uc *DockerController) RemoveImage(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "删除了镜像: "+imageID)
 	c.JSON(http.StatusOK, gin.H{})
 }
 
@@ -595,6 +605,7 @@ func (uc *DockerController) BuildImage(c *gin.Context) {
 		return
 	}
 	defer resp.Close()
+	utils.WriteAuditLog(uc.db, c, "构建了镜像: "+request.Tag)
 
 	c.Header("Content-Type", "application/json")
 	c.Status(http.StatusOK)
@@ -621,6 +632,7 @@ func (uc *DockerController) TagImage(c *gin.Context) {
 	if err := helper.TagImage(req.Image, req.NewTag); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
+	utils.WriteAuditLog(uc.db, c, "标记了镜像: "+req.Image+" -> "+req.NewTag)
 	}
 
 	c.JSON(http.StatusOK, gin.H{})
@@ -707,6 +719,7 @@ func (uc *DockerController) CreateNetwork(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "创建了网络: "+request.Name)
 	c.JSON(http.StatusOK, gin.H{"id": networkID})
 }
 
@@ -742,6 +755,7 @@ func (uc *DockerController) RemoveNetwork(c *gin.Context) {
 	err := helper.RemoveNetwork(networkID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	utils.WriteAuditLog(uc.db, c, "删除了网络: "+networkID)
 		return
 	}
 
@@ -776,6 +790,7 @@ func (uc *DockerController) ConnectContainerToNetwork(c *gin.Context) {
 
 	err := helper.ConnectContainerToNetwork(req.ContainerID, req.NetworkID)
 	if err != nil {
+	utils.WriteAuditLog(uc.db, c, "断开了容器网络: "+req.ContainerID+" <-> "+req.NetworkID)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -935,6 +950,7 @@ func (uc *DockerController) AddBindVolume(c *gin.Context) {
 	}
 
 	err := helper.AddContainerMount(id, req.SourcePath, req.TargetPath)
+	utils.WriteAuditLog(uc.db, c, "删除了容器挂载: "+id+": "+req.TargetPath)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -1012,6 +1028,7 @@ func (uc *DockerController) CreateVolume(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "创建了卷: "+req.Name)
 	c.JSON(http.StatusOK, result)
 }
 
@@ -1034,6 +1051,7 @@ func (uc *DockerController) RemoveVolume(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的 'force' 参数"})
 		return
 	}
+	utils.WriteAuditLog(uc.db, c, "删除了卷: "+name)
 
 	err = helper.RemoveVolume(name, force)
 	if err != nil {
@@ -1138,6 +1156,7 @@ func (uc *DockerController) ExportImage(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "导出了镜像: "+req.Image)
 	c.JSON(http.StatusOK, gin.H{"path": imagePath})
 }
 
@@ -1162,7 +1181,6 @@ func (uc *DockerController) ImportImage(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("文件路径无效: %v", err)})
 		return
 	}
-
 	repository, tag := helper.ParseImageReference(req.Image)
 	err := helper.ImportImage(req.Path, repository, tag)
 	if err != nil {
@@ -1170,6 +1188,7 @@ func (uc *DockerController) ImportImage(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "导入了镜像: "+req.Image+" from "+req.Path)
 	c.JSON(http.StatusOK, gin.H{})
 }
 
@@ -1244,6 +1263,7 @@ func (uc *DockerController) LoadImage(c *gin.Context) {
 
 	if err := utils.ValidatePath(req.Path); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("文件路径无效: %v", err)})
+	utils.WriteAuditLog(uc.db, c, "加载了镜像: "+req.Path)
 		return
 	}
 
@@ -1411,6 +1431,7 @@ func (uc *DockerController) CommitContainer(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "提交了容器为新镜像: "+containerID+" -> "+req.Repository)
 	c.JSON(http.StatusOK, gin.H{"imageId": imageID})
 }
 
@@ -1501,6 +1522,7 @@ func (uc *DockerController) CopyToContainer(c *gin.Context) {
 	}
 
 	if !strings.HasPrefix(req.DestPath, "/") {
+	utils.WriteAuditLog(uc.db, c, "复制文件到容器: "+containerID)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "容器目标路径必须为绝对路径"})
 		return
 	}
@@ -1564,6 +1586,7 @@ func (uc *DockerController) PullImageWithAuth(c *gin.Context) {
 		return
 	}
 	defer resp.Close()
+	utils.WriteAuditLog(uc.db, c, "拉取了镜像(认证): "+req.Image)
 
 	c.Header("Content-Type", "application/json")
 	c.Status(http.StatusOK)
@@ -1592,6 +1615,7 @@ func (uc *DockerController) UpdateContainerResources(c *gin.Context) {
 		return
 	}
 
+	utils.WriteAuditLog(uc.db, c, "更新了容器资源限制: "+containerID)
 	if req.MemoryLimit < 0 || req.CPULimit < 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "资源限制不能为负数"})
 		return

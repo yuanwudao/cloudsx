@@ -9,15 +9,16 @@ import (
 
 // Config 应用配置结构
 type Config struct {
-	Port      string `mapstructure:"port"`
-	Database  string `mapstructure:"database"`
-	JWTSecret string `mapstructure:"jwt_secret"`
-	LogLevel  string `mapstructure:"log_level"`
-	Version   string `mapstructure:"version"`
-	Salt      string `mapstructure:"salt"`
-	Data      string `mapstructure:"data"`
-	Web       string `mapstructure:"web"`
-	UpdateURL string `mapstructure:"update_url"`
+	Port         string `mapstructure:"port"`
+	Database     string `mapstructure:"database"`
+	JWTSecret    string `mapstructure:"jwt_secret"`
+	LogLevel     string `mapstructure:"log_level"`
+	Version      string `mapstructure:"version"`
+	Salt         string `mapstructure:"salt"`
+	Data         string `mapstructure:"data"`
+	Web          string `mapstructure:"web"`
+	UpdateURL    string `mapstructure:"update_url"`
+	LogRetention int    `mapstructure:"log_retention"`
 }
 
 var configInstance *Config
@@ -39,7 +40,8 @@ func LoadConfig() error {
 				"salt":       "",
 				"data":       "",
 				"web":        "",
-				"update_url": "https://www.yuanwudao.cn/files/public/cloudsx/version.json",
+				"update_url":    "https://www.yuanwudao.cn/files/public/cloudsx/version.json",
+					"log_retention": 90,
 			}
 
 			for key, value := range defaultConfig {
@@ -94,15 +96,16 @@ func SetConfigValue(key string, value interface{}, save bool) error {
 // IsValidConfigKey 检查键是否为有效配置键
 func IsValidConfigKey(key string) bool {
 	validKeys := map[string]bool{
-		"port":       true,
-		"database":   true,
-		"jwt_secret": true,
-		"log_level":  true,
-		"version":    true,
-		"salt":       true,
-		"data":       true,
-		"web":        true,
-		"update_url": true,
+		"port":          true,
+		"database":      true,
+		"jwt_secret":    true,
+		"log_level":     true,
+		"version":       true,
+		"salt":          true,
+		"data":          true,
+		"web":           true,
+		"update_url":    true,
+		"log_retention": true,
 	}
 	return validKeys[strings.ToLower(key)]
 }

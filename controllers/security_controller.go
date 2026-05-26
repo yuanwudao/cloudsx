@@ -8,7 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
@@ -22,13 +21,6 @@ func NewSecurityController(db *gorm.DB) *SecurityController {
 	return &SecurityController{db: db}
 }
 
-func (fc *SecurityController) writeAuditLog(c *gin.Context, content string) {
-	userID, err := utils.GetCurrentUID(c)
-	if err != nil {
-		return
-	}
-	_ = models.CreateLogAdmin(fc.db, userID, content)
-}
 
 func (fc *SecurityController) getBackend() (utils.FirewallBackend, error) {
 	backend := utils.DetectFirewall()
@@ -74,7 +66,7 @@ func (fc *SecurityController) StartFirewall(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "启动了防火墙")
+	utils.WriteAuditLog(fc.db, c, "启动了防火墙")
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -90,7 +82,7 @@ func (fc *SecurityController) StopFirewall(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "停止了防火墙")
+	utils.WriteAuditLog(fc.db, c, "停止了防火墙")
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -139,7 +131,7 @@ func (fc *SecurityController) AddRule(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "添加了防火墙规则: "+req.Direction+"/"+req.Protocol)
+	utils.WriteAuditLog(fc.db, c, "添加了防火墙规则: "+req.Direction+"/"+req.Protocol)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -164,7 +156,7 @@ func (fc *SecurityController) DeleteRule(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "删除了防火墙规则: "+req.Direction+"/"+req.Protocol)
+	utils.WriteAuditLog(fc.db, c, "删除了防火墙规则: "+req.Direction+"/"+req.Protocol)
 
 	c.JSON(http.StatusOK, gin.H{"message": "规则删除成功"})
 }
@@ -241,7 +233,7 @@ func (fc *SecurityController) ClearRules(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "清空了防火墙规则: "+direction)
+	utils.WriteAuditLog(fc.db, c, "清空了防火墙规则: "+direction)
 
 	c.JSON(http.StatusOK, gin.H{
 		"message":   "规则清空成功",
@@ -295,7 +287,7 @@ func (fc *SecurityController) SetDefaultPolicy(c *gin.Context) {
 		return
 	}
 
-	fc.writeAuditLog(c, "设置了防火墙默认策略: "+req.Direction+" "+req.Policy)
+	utils.WriteAuditLog(fc.db, c, "设置了防火墙默认策略: "+req.Direction+" "+req.Policy)
 
 	c.JSON(http.StatusOK, gin.H{})
 }

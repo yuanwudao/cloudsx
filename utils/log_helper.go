@@ -8,6 +8,11 @@ import (
 	"time"
 )
 
+const (
+	// SystemLogMaxScanLines 系统日志单次最大扫描行数
+	SystemLogMaxScanLines = 50000
+)
+
 // LogEntry 表示一条日志记录
 type LogEntry struct {
 	Timestamp string `json:"timestamp"` // 格式化后的时间戳：2006-01-02 15:04:05
@@ -16,13 +21,14 @@ type LogEntry struct {
 
 // LogResult 表示分页查询结果
 type LogResult struct {
-	Total int        `json:"total"` // 总记录数
-	List  []LogEntry `json:"list"`  // 当前页的日志条目，始终返回切片（空时为[]）
+	Total   int        `json:"total"`    // 匹配到的总记录数
+	List    []LogEntry `json:"list"`     // 当前页的日志条目（按时间倒序）
+	HasMore bool       `json:"has_more"` // 是否还有更多记录未扫描
 }
 
 // ReadSystemLogs 读取系统日志文件，支持分页和内容筛选
-// maxScanLines 限制最大扫描行数，防止大文件导致内存暴涨
-func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogResult, error) {
+// 结果按时间倒序排列（最新优先），maxScanLines 限制最大扫描行数
+func ReadSystemLogs(logPath string, page, size int, contentFilter, startTime, endTime string) (LogResult, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -30,10 +36,9 @@ func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogRe
 		size = 10
 	}
 
-	// 最大扫描行数：确保能覆盖到目标页的数据
 	maxScanLines := page * size * 3
-	if maxScanLines > 50000 {
-		maxScanLines = 50000
+	if maxScanLines > SystemLogMaxScanLines {
+		maxScanLines = SystemLogMaxScanLines
 	}
 
 	file, err := os.Open(logPath)
@@ -45,9 +50,11 @@ func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogRe
 	entries := make([]LogEntry, 0, maxScanLines)
 	scanner := bufio.NewScanner(file)
 	scanned := 0
+	hasMore := false
 	for scanner.Scan() {
 		scanned++
 		if scanned > maxScanLines {
+			hasMore = true
 			break
 		}
 
@@ -61,6 +68,23 @@ func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogRe
 			continue
 		}
 
+		// 时间范围过滤
+		if startTime != "" || endTime != "" {
+			ts, _ := time.Parse("2006-01-02 15:04:05", timestamp)
+			if !ts.IsZero() {
+				if startTime != "" {
+					if st, err := time.Parse("2006-01-02", startTime); err == nil && ts.Before(st) {
+						continue
+					}
+				}
+				if endTime != "" {
+					if et, err := time.Parse("2006-01-02", endTime); err == nil && ts.After(et.Add(24*time.Hour)) {
+						continue
+					}
+				}
+			}
+		}
+
 		entries = append(entries, LogEntry{
 			Timestamp: timestamp,
 			Content:   content,
@@ -70,6 +94,9 @@ func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogRe
 	if err := scanner.Err(); err != nil {
 		return LogResult{Total: 0, List: make([]LogEntry, 0)}, err
 	}
+
+	// 倒序排列：最新日志在前
+	reverseEntries(entries)
 
 	total := len(entries)
 	startIdx := (page - 1) * size
@@ -83,15 +110,21 @@ func ReadSystemLogs(logPath string, page, size int, contentFilter string) (LogRe
 	}
 
 	return LogResult{
-		Total: total,
-		List:  entries[startIdx:endIdx],
+		Total:   total,
+		List:    entries[startIdx:endIdx],
+		HasMore: hasMore,
 	}, nil
 }
 
+// reverseEntries 原地反转切片
+func reverseEntries(e []LogEntry) {
+	for i, j := 0, len(e)-1; i < j; i, j = i+1, j-1 {
+		e[i], e[j] = e[j], e[i]
+	}
+}
+
 // parseLogLine 解析日志行，提取时间戳和内容
-// 返回格式化后的时间戳、内容和解析是否成功
 func parseLogLine(line string) (string, string, bool) {
-	// 尝试常见的时间格式
 	if len(line) < 19 {
 		return "", "", false
 	}
@@ -133,12 +166,10 @@ func parseLogLine(line string) (string, string, bool) {
 			currentTime := time.Now()
 			year := currentTime.Year()
 
-			// 防止未来日期：如果解析的月份大于当前月份，或者月份相同但日期大于当前日期，则认为是去年的日志
 			if month > currentTime.Month() || (month == currentTime.Month() && day > currentTime.Day()) {
 				year--
 			}
 
-			// 尝试解析时间
 			t, err := time.Parse("15:04:05", timeStr)
 			if err != nil {
 				return "", "", false
@@ -155,14 +186,32 @@ func parseLogLine(line string) (string, string, bool) {
 
 // tryFormat 尝试按指定格式解析时间戳
 func tryFormat(line, format string) (string, string, bool) {
-	if len(line) < len(format) {
-		return "", "", false
+	// For formats with a space (e.g. "2006-01-02 15:04:05"), use format length
+	// For others (RFC3339), find first space after the timestamp
+	var tsStr string
+	var content string
+	if strings.ContainsRune(format, ' ') {
+		if len(line) < len(format) {
+			return "", "", false
+		}
+		tsStr = line[:len(format)]
+		content = line[len(format):]
+	} else {
+		spaceIdx := strings.IndexByte(line, ' ')
+		if spaceIdx < 1 || spaceIdx > 40 {
+			return "", "", false
+		}
+		tsStr = line[:spaceIdx]
+		content = line[spaceIdx:]
 	}
 
-	t, err := time.Parse(format, line[:len(format)])
+	t, err := time.Parse(format, tsStr)
 	if err != nil {
 		return "", "", false
 	}
 
-	return t.Format("2006-01-02 15:04:05"), line[len(format)+1:], true
+	if len(content) > 0 && content[0] == ' ' {
+		content = content[1:]
+	}
+	return t.Format("2006-01-02 15:04:05"), content, true
 }

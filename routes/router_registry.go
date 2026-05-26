@@ -3,6 +3,8 @@ package routers
 import (
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -18,8 +20,8 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB, monitorModel *models.MonitorMod
 	logCtrl := controllers.NewLogController(db)
 	monitorCtrl := controllers.NewMonitorController(monitorModel)
 	dbCtrl := controllers.NewDatabaseController(db)
-	fileCtrl := controllers.NewFileController()
-	dockerCtrl := controllers.NewDockerController()
+	fileCtrl := controllers.NewFileController(db)
+	dockerCtrl := controllers.NewDockerController(db)
 	pluginCtrl := controllers.NewPluginController()
 	accountCtrl := controllers.NewAccountController(db)
 	configCtrl := controllers.NewConfigController(db)
@@ -110,6 +112,87 @@ func AuthMiddleware() gin.HandlerFunc {
 		}
 
 		c.Set("user_id", claims.UserID)
+		c.Next()
+	}
+}
+
+// visitor 访问者计数
+type visitor struct {
+	count  int
+	expiry time.Time
+}
+
+type rateLimiterState struct {
+	mu       sync.Mutex
+	visitors map[string]*visitor
+}
+
+var (
+	allLimitersMu sync.Mutex
+	allLimiters   []*rateLimiterState
+	cleanupOnce   sync.Once
+)
+
+const maxVisitors = 10000
+
+// startCleanup 启动单例清理协程，所有 RateLimiter 共享
+func startCleanup() {
+	cleanupOnce.Do(func() {
+		go func() {
+			for {
+				time.Sleep(time.Minute)
+				allLimitersMu.Lock()
+				now := time.Now()
+				for _, lim := range allLimiters {
+					lim.mu.Lock()
+					for ip, v := range lim.visitors {
+						if now.After(v.expiry) {
+							delete(lim.visitors, ip)
+						}
+					}
+					lim.mu.Unlock()
+				}
+				allLimitersMu.Unlock()
+			}
+		}()
+	})
+}
+
+// RateLimiter 简单的 IP 速率限制中间件
+func RateLimiter(maxRequests int, window time.Duration) gin.HandlerFunc {
+	state := &rateLimiterState{visitors: make(map[string]*visitor)}
+
+	allLimitersMu.Lock()
+	allLimiters = append(allLimiters, state)
+	allLimitersMu.Unlock()
+
+	startCleanup()
+
+	return func(c *gin.Context) {
+		ip := c.ClientIP()
+		state.mu.Lock()
+		v, exists := state.visitors[ip]
+		now := time.Now()
+		if !exists || now.After(v.expiry) {
+			if len(state.visitors) >= maxVisitors {
+				state.mu.Unlock()
+				c.JSON(http.StatusTooManyRequests, gin.H{"error": "服务繁忙，请稍后再试"})
+				c.Abort()
+				return
+			}
+			state.visitors[ip] = &visitor{count: 1, expiry: now.Add(window)}
+			state.mu.Unlock()
+			c.Next()
+			return
+		}
+		v.count++
+		if v.count > maxRequests {
+			state.mu.Unlock()
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "请求过于频繁，请稍后再试"})
+			c.Abort()
+			return
+		}
+		state.mu.Unlock()
 		c.Next()
 	}
 }

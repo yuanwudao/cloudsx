@@ -11,7 +11,7 @@
         <el-card :style="{ opacity: terminalAvailable ? 1 : 0.5, pointerEvents: terminalAvailable ? 'auto' : 'none' }">
             <el-tabs v-model="tab" type="card" editable @edit="handleEdit">
                 <el-tab-pane v-for="(item, index) in tabs" :name="item.name" :key="index" :label="'Terminal ' + (parseInt(item.name) + 1).toString()">
-                    <Xterm />
+                    <Xterm v-if="item.name === tab" />
                 </el-tab-pane>
             </el-tabs>
         </el-card>
@@ -37,6 +37,9 @@ const getStatus = () => {
     api.get('/api/ws/status').then(res => {
         terminalAvailable.value = !!res.available;
         currentOs.value = res.os || '';
+        if (res.available && res.active_sessions >= res.max_sessions) {
+            ElMessage.warning('终端会话数已达上限（' + res.active_sessions + '/' + res.max_sessions + '），新建标签页可能无法连接');
+        }
     }).catch(() => {
         terminalAvailable.value = false;
     });
@@ -45,9 +48,8 @@ const getStatus = () => {
 const handleEdit = (name,action) => {
     if (action === 'add') {
         tabs.value.push({
-            name: (parseInt(tabs.value[tabs.value.length - 1].name) + 1).toString()
+            name: tabs.value.length.toString()
         });
-
         tab.value = tabs.value[tabs.value.length - 1].name;
     }else{
         if(tabs.value.length == 1){
@@ -55,10 +57,20 @@ const handleEdit = (name,action) => {
             return;
         }
 
+        const activeTabItem = tabs.value.find(t => t.name === tab.value);
+
         tabs.value.splice(tabs.value.findIndex(item => item.name === name), 1);
 
-        if(name == tab.value){
+        tabs.value.forEach((item, idx) => {
+            item.name = idx.toString();
+        });
+
+        if (name === tab.value) {
             tab.value = tabs.value[tabs.value.length - 1].name;
+        } else if (activeTabItem) {
+            tab.value = activeTabItem.name;
+        } else {
+            tab.value = tabs.value[0].name;
         }
     }
 }

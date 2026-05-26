@@ -45,16 +45,26 @@ const onSubmit = () => {
         if(valid){
             api.post('/api/user/account',form.value).then(res => {
                 ElMessage.success('登录成功');
-                
-                const expiration = new Date();
 
+                const expiration = new Date();
                 expiration.setTime(res.expires_at * 1000);
                 Cookies.set('Authorization', 'Bearer ' + res.token, {
                     expires: expiration,
-                    secure: false,
+                    secure: true,
+                    sameSite: 'strict',
                     path: '/'
                 });
-                
+
+                if (res.refresh_token) {
+                    const refreshExp = new Date(res.expires_at * 1000 + 7 * 24 * 3600 * 1000);
+                    Cookies.set('RefreshToken', res.refresh_token, {
+                        expires: refreshExp,
+                        secure: true,
+                        sameSite: 'strict',
+                        path: '/'
+                    });
+                }
+
                 router.push({
                     path: '/'
                 });

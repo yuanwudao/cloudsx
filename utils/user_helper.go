@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	mrand "math/rand"
 	"os"
 	"os/exec"
 	"regexp"
@@ -244,14 +245,79 @@ func DeleteUser(username string) error {
 	return deleteUserUnix(username)
 }
 
+var groupName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.-]{0,31}$`)
+
+func validateGroup(name string) error {
+	if name == "" {
+		return fmt.Errorf("组名不能为空")
+	}
+	if !groupName.MatchString(name) {
+		return fmt.Errorf("组名格式不合法: %s", name)
+	}
+	return nil
+}
+
+// AddUserToGroup 将用户添加到系统组
+func AddUserToGroup(username, group string) error {
+	if err := validateLookup(username); err != nil {
+		return err
+	}
+	if err := validateGroup(group); err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		cmd := exec.Command("net", "localgroup", group, username, "/add")
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("添加用户到组失败: %v，输出: %s", err, string(output))
+		}
+		return nil
+	}
+	cmd := exec.Command("usermod", "-aG", group, username)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("添加用户到组失败: %v，输出: %s", err, string(output))
+	}
+	return nil
+}
+
+// RemoveUserFromGroup 将用户从系统组中移除
+func RemoveUserFromGroup(username, group string) error {
+	if err := validateLookup(username); err != nil {
+		return err
+	}
+	if err := validateGroup(group); err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		cmd := exec.Command("net", "localgroup", group, username, "/delete")
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("从组移除用户失败: %v，输出: %s", err, string(output))
+		}
+		return nil
+	}
+	cmd := exec.Command("gpasswd", "-d", username, group)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("从组移除用户失败: %v，输出: %s", err, string(output))
+	}
+	return nil
+}
+
 // --- 内部函数 ---
 
 func executeCommand(name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
-	var out bytes.Buffer
+	var out, errOut bytes.Buffer
 	cmd.Stdout = &out
+	cmd.Stderr = &errOut
 	err := cmd.Run()
 	if err != nil {
+		stderr := strings.TrimSpace(errOut.String())
+		if stderr != "" {
+			return "", fmt.Errorf("执行命令 %s %v 失败: %v, stderr: %s", name, args, err, stderr)
+		}
 		return "", fmt.Errorf("执行命令 %s %v 失败: %v", name, args, err)
 	}
 	return strings.TrimSpace(out.String()), nil
@@ -317,22 +383,25 @@ func getUserByUsernameWindows(username string) (*UserInfo, error) {
 	scanner := bufio.NewScanner(strings.NewReader(string(output)))
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
-		if strings.HasPrefix(line, "全名") {
+
+		// FullName: 中文 / 英文
+		if strings.HasPrefix(line, "全名") || strings.HasPrefix(line, "Full Name") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) > 1 {
 				info.FullName = strings.TrimSpace(parts[1])
 			}
-		} else if strings.HasPrefix(line, "用户的注释") {
+		} else if strings.HasPrefix(line, "用户的注释") || strings.HasPrefix(line, "User's comment") || strings.HasPrefix(line, "Comment") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) > 1 {
 				info.FullName = strings.TrimSpace(parts[1])
 			}
-		} else if strings.HasPrefix(line, "主目录") {
+		} else if strings.HasPrefix(line, "主目录") || strings.HasPrefix(line, "Home directory") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) > 1 {
 				info.HomeDir = strings.TrimSpace(parts[1])
 			}
-		} else if strings.Contains(line, "帐户启用") || strings.Contains(line, "帐户活动") {
+		} else if strings.Contains(line, "帐户启用") || strings.Contains(line, "Account active") ||
+			strings.Contains(line, "帐户活动") || strings.Contains(line, "Account enabled") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) > 1 {
 				val := strings.TrimSpace(parts[1])
@@ -449,7 +518,7 @@ func generateRandomPassword() string {
 	for i := range result {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(chars))))
 		if err != nil {
-			result[i] = chars[i%len(chars)]
+			result[i] = chars[mrand.Intn(len(chars))]
 			continue
 		}
 		result[i] = chars[n.Int64()]
@@ -539,6 +608,22 @@ func getAllUsersWindows() ([]UserInfo, error) {
 
 // /etc/passwd 格式: name:passwd:UID:GID:GECOS:home:shell
 func getAllUsersUnix() ([]UserInfo, error) {
+	// 读取 /etc/shadow 获取锁定状态
+	lockedMap := make(map[string]bool)
+	if shadowFile, err := os.Open("/etc/shadow"); err == nil {
+		defer shadowFile.Close()
+		shadowScanner := bufio.NewScanner(shadowFile)
+		for shadowScanner.Scan() {
+			line := shadowScanner.Text()
+			fields := strings.Split(line, ":")
+			if len(fields) >= 2 {
+				pw := fields[1]
+				// 密码字段以 ! 或 !! 或 * 开头表示锁定
+				lockedMap[fields[0]] = strings.HasPrefix(pw, "!") || strings.HasPrefix(pw, "*")
+			}
+		}
+	}
+
 	file, err := os.Open("/etc/passwd")
 	if err != nil {
 		return nil, fmt.Errorf("无法读取用户列表: %v", err)
@@ -570,6 +655,7 @@ func getAllUsersUnix() ([]UserInfo, error) {
 				HomeDir:  fields[5], // 家目录
 				Shell:    fields[6], // 登录 Shell
 				Groups:   []string{},
+				Locked:   lockedMap[fields[0]],
 			})
 		}
 	}

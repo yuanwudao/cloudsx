@@ -52,6 +52,8 @@ func main() {
 		utils.PrintRed("模型迁移失败: %v", err)
 	}
 
+	models.StartBlacklistCleanup()
+
 	if err := utils.EnsureBuiltinDockerPlugin(); err != nil {
 		utils.PrintRed("注册内置插件失败: %v", err)
 	}

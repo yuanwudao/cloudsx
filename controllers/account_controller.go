@@ -153,6 +153,7 @@ func (ac *AccountController) Update(c *gin.Context) {
 		return
 	}
 
+	hasChanges := false
 	logParts := []string{"更新了系统用户: " + username}
 
 	if req.DisplayName != "" {
@@ -161,6 +162,7 @@ func (ac *AccountController) Update(c *gin.Context) {
 			return
 		}
 		logParts = append(logParts, "全名→"+req.DisplayName)
+		hasChanges = true
 	}
 
 	if req.Password != "" {
@@ -169,6 +171,7 @@ func (ac *AccountController) Update(c *gin.Context) {
 			return
 		}
 		logParts = append(logParts, "修改了密码")
+		hasChanges = true
 	}
 
 	if req.Locked != nil {
@@ -185,6 +188,12 @@ func (ac *AccountController) Update(c *gin.Context) {
 			}
 			logParts = append(logParts, "已解锁")
 		}
+		hasChanges = true
+	}
+
+	if !hasChanges {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "没有提供任何需要修改的字段"})
+		return
 	}
 
 	utils.WriteAuditLog(ac.db, c, strings.Join(logParts, ", "))
@@ -228,4 +237,124 @@ func (ac *AccountController) Delete(c *gin.Context) {
 
 	utils.WriteAuditLog(ac.db, c, "删除了系统用户: "+username)
 	c.JSON(http.StatusOK, gin.H{})
+}
+
+// GroupRequest 组管理请求
+type GroupRequest struct {
+	Group string `json:"group" binding:"required"`
+}
+
+// AddGroup 将用户添加到系统组
+func (ac *AccountController) AddGroup(c *gin.Context) {
+	username := c.Param("name")
+	if username == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名不能为空"})
+		return
+	}
+
+	var req GroupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := utils.AddUserToGroup(username, req.Group); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	utils.WriteAuditLog(ac.db, c, "将用户 "+username+" 添加到组: "+req.Group)
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// RemoveGroup 将用户从系统组移除
+func (ac *AccountController) RemoveGroup(c *gin.Context) {
+	username := c.Param("name")
+	group := c.Param("group")
+	if username == "" || group == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名和组名不能为空"})
+		return
+	}
+
+	if err := utils.RemoveUserFromGroup(username, group); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	utils.WriteAuditLog(ac.db, c, "将用户 "+username+" 从组 "+group+" 移除")
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// BatchAccountRequest 批量操作请求
+type BatchAccountRequest struct {
+	Action    string   `json:"action" binding:"required"`
+	Usernames []string `json:"usernames" binding:"required"`
+}
+
+// BatchOperation 批量操作系统用户
+func (ac *AccountController) BatchOperation(c *gin.Context) {
+	var req BatchAccountRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if len(req.Usernames) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请选择要操作的用户"})
+		return
+	}
+
+	if req.Action != "delete" && req.Action != "lock" && req.Action != "unlock" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "不支持的操作: " + req.Action})
+		return
+	}
+
+	processUser := utils.GetProcessUsername()
+	var failed []string
+	var processed []string
+
+	for _, username := range req.Usernames {
+		if protectedAccounts[strings.ToLower(username)] {
+			failed = append(failed, username+"(受保护)")
+			continue
+		}
+		if strings.ToLower(username) == strings.ToLower(processUser) {
+			failed = append(failed, username+"(当前服务用户)")
+			continue
+		}
+
+		switch req.Action {
+		case "delete":
+			if err := utils.DeleteUser(username); err != nil {
+				failed = append(failed, username+":"+err.Error())
+			} else {
+				processed = append(processed, username)
+			}
+		case "lock":
+			if err := utils.LockUser(username); err != nil {
+				failed = append(failed, username+":"+err.Error())
+			} else {
+				processed = append(processed, username)
+			}
+		case "unlock":
+			if err := utils.UnlockUser(username); err != nil {
+				failed = append(failed, username+":"+err.Error())
+			} else {
+				processed = append(processed, username)
+			}
+		}
+	}
+
+	if len(processed) > 0 {
+		utils.WriteAuditLog(ac.db, c, "批量"+req.Action+"系统用户: "+strings.Join(processed, ", "))
+	}
+
+	resp := gin.H{"processed": processed}
+	if len(failed) > 0 {
+		resp["message"] = "部分操作失败"
+		resp["failed"] = failed
+	} else {
+		resp["message"] = "操作成功"
+	}
+	c.JSON(http.StatusOK, resp)
 }

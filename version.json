@@ -1,10 +1,10 @@
 {
-    "version": "0.15.16",
-    "changelog": "文件管理模块安全加固：路径穿越防护、符号链接检测、解压炸弹防御、原子写入、速率限制、Windows兼容性修复",
+    "version": "0.15.20",
+    "changelog": "更新",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.16-linux-amd64.tar.gz",
-            "hash": "2b14a9dfd4fc6cc82cbf4814195541d75dff2e4a512c44cf86b4b0e27702e0b4"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.20-linux-amd64.tar.gz",
+            "hash": "fd9e7a08fbde81852e24ffd4ade90eabf3dd7d56ee3791fad5bfdd4f44e3c50e"
         }
     }
 }

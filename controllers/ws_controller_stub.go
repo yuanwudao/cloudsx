@@ -18,8 +18,10 @@ func NewWSController(_ *gorm.DB) *WSController {
 
 func (c *WSController) Status(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{
-		"available": false,
-		"os":        runtime.GOOS,
+		"available":       false,
+		"os":              runtime.GOOS,
+		"active_sessions": 0,
+		"max_sessions":    0,
 	})
 }
 

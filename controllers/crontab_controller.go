@@ -32,6 +32,8 @@ func (fc *CrontabController) AddTask(c *gin.Context) {
 		Description string `json:"des" binding:"required"`
 		Command     string `json:"command" binding:"required"`
 		Schedule    string `json:"schedule" binding:"required"`
+		Timeout     int    `json:"timeout"`
+		Env         string `json:"env"`
 	}
 
 	var req CreateTaskRequest
@@ -45,6 +47,8 @@ func (fc *CrontabController) AddTask(c *gin.Context) {
 		Description: req.Description,
 		Command:     req.Command,
 		Schedule:    req.Schedule,
+		Timeout:     req.Timeout,
+		Env:         req.Env,
 	}
 	if err := utils.ValidateTask(task); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -94,6 +98,9 @@ func (fc *CrontabController) UpdateTask(c *gin.Context) {
 		Description string `json:"des" binding:"required"`
 		Command     string `json:"command" binding:"required"`
 		Schedule    string `json:"schedule" binding:"required"`
+		Timeout     int    `json:"timeout"`
+		Env         string `json:"env"`
+		Disabled    bool   `json:"disabled"`
 	}
 
 	var req UpdateTaskRequest
@@ -107,6 +114,9 @@ func (fc *CrontabController) UpdateTask(c *gin.Context) {
 		Description: req.Description,
 		Command:     req.Command,
 		Schedule:    req.Schedule,
+		Timeout:     req.Timeout,
+		Env:         req.Env,
+		Disabled:    req.Disabled,
 	}
 	if err := utils.ValidateTask(task); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -118,7 +128,11 @@ func (fc *CrontabController) UpdateTask(c *gin.Context) {
 		return
 	}
 
-	utils.WriteAuditLog(fc.db, c, "更新了定时任务: "+name)
+	if name != req.Name {
+		utils.WriteAuditLog(fc.db, c, "更新了定时任务: "+name+" → "+req.Name)
+	} else {
+		utils.WriteAuditLog(fc.db, c, "更新了定时任务: "+name)
+	}
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -155,11 +169,52 @@ func (fc *CrontabController) ListTasks(c *gin.Context) {
 		size = 100
 	}
 
-	result, err := fc.cron.ListTasks(page, size)
+	search := c.Query("search")
+
+	result, err := fc.cron.ListTasks(page, size, search)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+
+	c.JSON(http.StatusOK, result)
+}
+
+// ToggleTask 启用/禁用一个定时任务
+func (fc *CrontabController) ToggleTask(c *gin.Context) {
+	name := c.Param("name")
+
+	if err := utils.ValidateTaskName(name); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := fc.cron.ToggleTask(name); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	utils.WriteAuditLog(fc.db, c, "切换了定时任务启停状态: "+name)
+
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// RunTask 立即执行一个定时任务
+func (fc *CrontabController) RunTask(c *gin.Context) {
+	name := c.Param("name")
+
+	if err := utils.ValidateTaskName(name); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	result, err := fc.cron.RunTask(name)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	utils.WriteAuditLog(fc.db, c, "手动执行了定时任务: "+name)
 
 	c.JSON(http.StatusOK, result)
 }

@@ -156,6 +156,7 @@ const getIpAddress = () => {
 const logout = () => {
     api.post('/api/user/logout');
     Cookies.remove('Authorization');
+    Cookies.remove('RefreshToken');
     router.push('/login');
 }
 

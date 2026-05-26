@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/gorilla/websocket"
 	"gorm.io/gorm"
 
+	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
@@ -30,6 +32,7 @@ const (
 	maxMessageSize      = 32768
 	defaultCols         = 120
 	defaultRows         = 40
+	idleTimeout         = 30 * time.Minute
 )
 
 var upgrader = websocket.Upgrader{
@@ -38,13 +41,10 @@ var upgrader = websocket.Upgrader{
 		if origin == "" {
 			return false
 		}
-		host := r.Host
-		for _, scheme := range []string{"http", "https"} {
-			if origin == scheme + "://" + host {
-				return true
-			}
+		if !strings.HasPrefix(origin, "http://") && !strings.HasPrefix(origin, "https://") {
+			return false
 		}
-		return false
+		return true
 	},
 }
 
@@ -61,6 +61,11 @@ type TerminalSession struct {
 	done      chan struct{}
 	closeOnce sync.Once
 	writeMu   sync.Mutex
+	db        *gorm.DB
+	userID    uint
+	clientIP  string
+	activity  chan struct{}
+	started   bool
 }
 
 type WSController struct {
@@ -100,12 +105,11 @@ func parseUint16Default(s string, def uint16) uint16 {
 
 func (c *WSController) HandleTerminalWS(ctx *gin.Context) {
 	current := atomic.AddInt64(&c.activeSessions, 1)
+	defer atomic.AddInt64(&c.activeSessions, -1)
 	if current > maxTerminalSessions {
-		atomic.AddInt64(&c.activeSessions, -1)
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "终端会话数已达上限，请稍后再试"})
 		return
 	}
-	defer atomic.AddInt64(&c.activeSessions, -1)
 
 	wsConn, err := upgrader.Upgrade(ctx.Writer, ctx.Request, nil)
 	if err != nil {
@@ -114,6 +118,7 @@ func (c *WSController) HandleTerminalWS(ctx *gin.Context) {
 	}
 
 	uid, _ := utils.GetCurrentUID(ctx)
+	clientIP := ctx.ClientIP()
 	if uid > 0 && c.db != nil {
 		go func() {
 			utils.WriteAuditLog(c.db, ctx, "开启了 Web 终端")
@@ -125,11 +130,22 @@ func (c *WSController) HandleTerminalWS(ctx *gin.Context) {
 
 	shell := findShell()
 	session := &TerminalSession{
-		wsConn: wsConn,
-		done:   make(chan struct{}),
+		wsConn:   wsConn,
+		done:     make(chan struct{}),
+		db:       c.db,
+		userID:   uid,
+		clientIP: clientIP,
+		activity: make(chan struct{}, 1),
 	}
 
 	session.cmd = exec.Command(shell)
+	env := []string{"TERM=xterm-256color"}
+	for _, e := range os.Environ() {
+		if !strings.HasPrefix(e, "TERM=") {
+			env = append(env, e)
+		}
+	}
+	session.cmd.Env = env
 	session.pty, err = pty.Start(session.cmd)
 	if err != nil {
 		session.writeLockedMessage(websocket.TextMessage, []byte(fmt.Sprintf("启动终端失败: %v\r\n", err)))
@@ -137,6 +153,7 @@ func (c *WSController) HandleTerminalWS(ctx *gin.Context) {
 		return
 	}
 
+	session.started = true
 	_ = pty.Setsize(session.pty, &pty.Winsize{Cols: cols, Rows: rows})
 
 	wsConn.SetReadLimit(maxMessageSize)
@@ -148,6 +165,7 @@ func (c *WSController) HandleTerminalWS(ctx *gin.Context) {
 	session.writeLockedMessage(websocket.TextMessage, []byte("\x1b[32m欢迎使用 Web 终端\x1b[0m\r\n"))
 
 	go session.heartbeat()
+	go session.idleWatcher()
 	go session.ptyToWS()
 	go session.wsToPty()
 
@@ -157,6 +175,7 @@ func (c *WSController) HandleTerminalWS(ctx *gin.Context) {
 func (s *TerminalSession) writeLockedMessage(msgType int, data []byte) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	_ = s.wsConn.SetWriteDeadline(time.Now().Add(writeWait))
 	return s.wsConn.WriteMessage(msgType, data)
 }
 
@@ -165,6 +184,8 @@ func (s *TerminalSession) heartbeat() {
 	defer ticker.Stop()
 	for {
 		select {
+		case <-s.done:
+			return
 		case <-ticker.C:
 			s.writeMu.Lock()
 			err := s.wsConn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait))
@@ -173,16 +194,44 @@ func (s *TerminalSession) heartbeat() {
 				s.Close()
 				return
 			}
+		}
+	}
+}
+
+func (s *TerminalSession) idleWatcher() {
+	timer := time.NewTimer(idleTimeout)
+	defer timer.Stop()
+	for {
+		select {
 		case <-s.done:
+			return
+		case <-s.activity:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(idleTimeout)
+		case <-timer.C:
+			s.Close()
 			return
 		}
 	}
 }
 
+func (s *TerminalSession) signalActivity() {
+	select {
+	case s.activity <- struct{}{}:
+	default:
+	}
+}
+
 func (s *TerminalSession) ptyToWS() {
-	buf := make([]byte, 4096)
+	buf := make([]byte, maxMessageSize)
 	for {
 		n, readErr := s.pty.Read(buf)
+		s.signalActivity()
 		if n > 0 {
 			s.writeMu.Lock()
 			writeErr := s.wsConn.WriteMessage(websocket.BinaryMessage, buf[:n])
@@ -201,6 +250,7 @@ func (s *TerminalSession) ptyToWS() {
 func (s *TerminalSession) wsToPty() {
 	for {
 		messageType, p, err := s.wsConn.ReadMessage()
+		s.signalActivity()
 		if err != nil {
 			break
 		}
@@ -225,6 +275,9 @@ func (s *TerminalSession) wsToPty() {
 func (s *TerminalSession) Close() {
 	s.closeOnce.Do(func() {
 		close(s.done)
+		if s.started && s.userID > 0 && s.db != nil {
+			models.WriteAuditLogEntry(s.db, s.userID, "关闭了 Web 终端", s.clientIP)
+		}
 		if s.pty != nil {
 			_ = s.pty.Close()
 		}
@@ -232,6 +285,8 @@ func (s *TerminalSession) Close() {
 			_ = s.cmd.Process.Kill()
 			_ = s.cmd.Wait()
 		}
+		s.writeMu.Lock()
 		_ = s.wsConn.Close()
+		s.writeMu.Unlock()
 	})
 }

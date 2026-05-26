@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -12,23 +13,24 @@ import (
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
-// UserController 用户控制器
 type UserController struct {
 	db *gorm.DB
 }
 
-// NewUserController 创建用户控制器实例
 func NewUserController(db *gorm.DB) *UserController {
 	return &UserController{db: db}
 }
 
-// CreateUserRequest 创建用户请求结构
 type CreateUserRequest struct {
 	Name     string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required,min=6"`
+	Password string `json:"password" binding:"required,min=8"`
 }
 
-// CreateUser 创建用户
+type LoginRequest struct {
+	Name     string `json:"username" binding:"required"`
+	Password string `json:"password" binding:"required"`
+}
+
 func (uc *UserController) CreateUser(c *gin.Context) {
 	var req CreateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -36,7 +38,6 @@ func (uc *UserController) CreateUser(c *gin.Context) {
 		return
 	}
 
-	// 检查用户名是否已存在
 	var existingUser models.User
 	if err := uc.db.Where("name = ?", req.Name).First(&existingUser).Error; err == nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "此用户名已存在"})
@@ -49,7 +50,7 @@ func (uc *UserController) CreateUser(c *gin.Context) {
 	var user models.User
 	createdUser, err := user.CreateOrUpdateUser(uc.db, 0, req.Name, req.Password)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建用户失败：" + err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "创建用户失败：" + err.Error()})
 		return
 	}
 
@@ -61,12 +62,12 @@ func (uc *UserController) CreateUser(c *gin.Context) {
 	})
 }
 
-// UpdateUserRequest 更新用户请求结构
 type UpdateUserRequest struct {
-	Password string `json:"password" binding:"required,min=6"`
+	Name     string `json:"username"`
+	Password string `json:"password" binding:"omitempty,min=8"`
+	Unlock   bool   `json:"unlock"`
 }
 
-// UpdateUser 更新用户
 func (uc *UserController) UpdateUser(c *gin.Context) {
 	idStr := c.Param("id")
 	idInt, err := strconv.Atoi(idStr)
@@ -80,7 +81,7 @@ func (uc *UserController) UpdateUser(c *gin.Context) {
 	var user models.User
 	queryUser, err := user.GetUserByID(uc.db, id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "对应用户不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "对应用户不存在"})
 		return
 	}
 
@@ -90,21 +91,62 @@ func (uc *UserController) UpdateUser(c *gin.Context) {
 		return
 	}
 
-	createdUser, err := user.CreateOrUpdateUser(uc.db, id, queryUser.Name, req.Password)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新用户失败：" + err.Error()})
+	name := queryUser.Name
+	if req.Name != "" {
+		if req.Name != queryUser.Name {
+			var dupCount int64
+			if err := uc.db.Model(&models.User{}).Where("name = ? AND id != ?", req.Name, id).Count(&dupCount).Error; err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "检查用户名失败"})
+				return
+			}
+			if dupCount > 0 {
+				c.JSON(http.StatusConflict, gin.H{"error": "此用户名已存在"})
+				return
+			}
+		}
+		name = req.Name
+	}
+
+	// 手动解锁
+	if req.Unlock {
+		uc.db.Model(&models.User{}).Where("id = ?", id).Updates(map[string]interface{}{
+			"locked_until":    nil,
+			"failed_attempts": 0,
+		})
+		utils.WriteAuditLog(uc.db, c, "解锁了管理员: "+queryUser.Name)
+		if req.Password == "" && (req.Name == "" || req.Name == queryUser.Name) {
+			c.JSON(http.StatusOK, gin.H{"id": queryUser.ID, "name": queryUser.Name})
+			return
+		}
+	}
+
+	if req.Password != "" {
+		createdUser, err := user.CreateOrUpdateUser(uc.db, id, name, req.Password)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "更新用户失败：" + err.Error()})
+			return
+		}
+		utils.WriteAuditLog(uc.db, c, "更新了用户: "+createdUser.Name)
+		c.JSON(http.StatusOK, gin.H{
+			"id":   createdUser.ID,
+			"name": createdUser.Name,
+		})
 		return
 	}
 
-	utils.WriteAuditLog(uc.db, c, "更新了用户: "+createdUser.Name+" 的密码")
-
+	if req.Name != "" && req.Name != queryUser.Name {
+		uc.db.Model(&models.User{}).Where("id = ?", id).Updates(map[string]interface{}{
+			"name":       name,
+			"updated_at": time.Now(),
+		})
+		utils.WriteAuditLog(uc.db, c, "更新了用户名: "+queryUser.Name+" → "+name)
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"id":   createdUser.ID,
-		"name": createdUser.Name,
+		"id":   queryUser.ID,
+		"name": name,
 	})
 }
 
-// DeleteUser 删除用户
 func (uc *UserController) DeleteUser(c *gin.Context) {
 	idStr := c.Param("id")
 	idInt, err := strconv.Atoi(idStr)
@@ -115,10 +157,27 @@ func (uc *UserController) DeleteUser(c *gin.Context) {
 
 	id := uint(idInt)
 
+	currentUID, err := utils.GetCurrentUID(c)
+	if err == nil && currentUID == id {
+		c.JSON(http.StatusForbidden, gin.H{"error": "不允许删除自己的账户"})
+		return
+	}
+
 	var user models.User
 	queryUser, err := user.GetUserByID(uc.db, id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "对应用户不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "对应用户不存在"})
+		return
+	}
+
+	// 防止删除最后一个管理员
+	adminCount, err := models.GetActiveAdminCount(uc.db)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "无法验证管理员数量"})
+		return
+	}
+	if adminCount <= 1 {
+		c.JSON(http.StatusForbidden, gin.H{"error": "不允许删除最后一个管理员账户"})
 		return
 	}
 
@@ -132,7 +191,6 @@ func (uc *UserController) DeleteUser(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{})
 }
 
-// LogoutUser 用户登出
 func (uc *UserController) LogoutUser(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
 	if authHeader == "" {
@@ -159,7 +217,6 @@ func (uc *UserController) LogoutUser(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{})
 }
 
-// GetUser 获取单个用户
 func (uc *UserController) GetUser(c *gin.Context) {
 	idStr := c.Param("id")
 	idInt, err := strconv.Atoi(idStr)
@@ -173,7 +230,7 @@ func (uc *UserController) GetUser(c *gin.Context) {
 	var user models.User
 	queryUser, err := user.GetUserByID(uc.db, id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "对应用户不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "对应用户不存在"})
 		return
 	}
 
@@ -183,7 +240,6 @@ func (uc *UserController) GetUser(c *gin.Context) {
 	})
 }
 
-// GetCurrent 获取当前用户
 func (uc *UserController) GetCurrent(c *gin.Context) {
 	userID, err := utils.GetCurrentUID(c)
 	if err != nil {
@@ -194,7 +250,7 @@ func (uc *UserController) GetCurrent(c *gin.Context) {
 	var user models.User
 	queryUser, err := user.GetUserByID(uc.db, userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "对应用户不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "对应用户不存在"})
 		return
 	}
 
@@ -204,7 +260,6 @@ func (uc *UserController) GetCurrent(c *gin.Context) {
 	})
 }
 
-// ListUsers 获取用户列表
 func (uc *UserController) ListUsers(c *gin.Context) {
 	offsetStr := c.Query("offset")
 	limitStr := c.Query("limit")
@@ -250,6 +305,13 @@ func (uc *UserController) ListUsers(c *gin.Context) {
 			"name":       user.Name,
 			"created_at": user.CreatedAt.Format("2006-01-02 15:04:05"),
 			"updated_at": user.UpdatedAt.Format("2006-01-02 15:04:05"),
+			"locked":     user.LockedUntil != nil && time.Now().Before(*user.LockedUntil),
+		}
+		if user.LastLoginAt != nil {
+			formattedUser["last_login_at"] = user.LastLoginAt.Format("2006-01-02 15:04:05")
+		}
+		if user.LastLoginIP != "" {
+			formattedUser["last_login_ip"] = user.LastLoginIP
 		}
 		formattedResult.List = append(formattedResult.List, formattedUser)
 	}
@@ -257,15 +319,14 @@ func (uc *UserController) ListUsers(c *gin.Context) {
 	c.JSON(http.StatusOK, formattedResult)
 }
 
-// LoginUserByAccount 用户登录
 func (uc *UserController) LoginUserByAccount(c *gin.Context) {
-	var req CreateUserRequest
+	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	loginResp, err := models.LoginUserByAccount(uc.db, req.Name, req.Password)
+	loginResp, err := models.LoginUserByAccount(uc.db, req.Name, req.Password, c.ClientIP())
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
@@ -274,4 +335,51 @@ func (uc *UserController) LoginUserByAccount(c *gin.Context) {
 	utils.WriteAuditLog(uc.db, c, "登录了系统")
 
 	c.JSON(http.StatusOK, loginResp)
+}
+
+type ChangePasswordRequest struct {
+	OldPassword string `json:"old_password" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required,min=8"`
+}
+
+func (uc *UserController) ChangePassword(c *gin.Context) {
+	userID, err := utils.GetCurrentUID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	var req ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := models.ChangePassword(uc.db, userID, req.OldPassword, req.NewPassword); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	utils.WriteAuditLog(uc.db, c, "修改了自己的密码")
+	c.JSON(http.StatusOK, gin.H{"message": "密码修改成功"})
+}
+
+type RefreshRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+func (uc *UserController) RefreshToken(c *gin.Context) {
+	var req RefreshRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	resp, err := models.RefreshAccessToken(uc.db, req.RefreshToken)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
 }

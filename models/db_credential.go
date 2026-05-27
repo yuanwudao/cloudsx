@@ -130,6 +130,19 @@ type DBConfig struct {
 
 const encryptionPrefix = "enc:"
 
+// isEncryptedPassword 判断字符串是否为有效的加密密码（前缀+合法base64+最小长度）
+func isEncryptedPassword(s string) bool {
+	if !strings.HasPrefix(s, encryptionPrefix) {
+		return false
+	}
+	data, err := base64.StdEncoding.DecodeString(s[len(encryptionPrefix):])
+	if err != nil {
+		return false
+	}
+	// AES-256-GCM: nonce(12) + ciphertext + tag(16) ≥ 28 字节
+	return len(data) >= 28
+}
+
 // getEncryptionKey 返回 AES-256 加密密钥，优先使用独立的 EncryptionKey，兼容旧的 Salt 派生方式
 func getEncryptionKey() []byte {
 	cfg := config.Get()
@@ -176,7 +189,7 @@ func encryptDBPassword(plaintext string) (string, error) {
 
 // decryptDBPassword 解密密码
 func decryptDBPassword(encrypted string) (string, error) {
-	if !strings.HasPrefix(encrypted, encryptionPrefix) {
+	if !isEncryptedPassword(encrypted) {
 		return encrypted, nil
 	}
 
@@ -228,7 +241,7 @@ type DBCredential struct {
 // BeforeSave 在保存前加密密码并序列化配置
 func (dc *DBCredential) BeforeSave(tx *gorm.DB) error {
 	configCopy := dc.Config
-	if configCopy.Password != "" && !strings.HasPrefix(configCopy.Password, encryptionPrefix) {
+	if configCopy.Password != "" && !isEncryptedPassword(configCopy.Password) {
 		encrypted, err := encryptDBPassword(configCopy.Password)
 		if err != nil {
 			return fmt.Errorf("加密密码失败: %v", err)

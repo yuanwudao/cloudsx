@@ -15,21 +15,83 @@ const addRefreshSubscriber = (cb) => {
     refreshSubscribers.push(cb);
 };
 
+function getBaseUrl() {
+    let baseUrl = `${window.location.protocol}//${window.location.host}`;
+    if (import.meta.env.MODE === 'development') {
+        baseUrl = `${window.location.protocol}//${window.location.hostname}:5106`;
+    }
+    return baseUrl;
+}
+
+const refreshAuthToken = async () => {
+    const refreshToken = Cookies.get('RefreshToken');
+    if (!refreshToken) {
+        return null;
+    }
+    const res = await axios.post(getBaseUrl() + '/api/user/refresh', {
+        refresh_token: refreshToken
+    });
+    const newAuth = 'Bearer ' + res.data.token;
+    Cookies.set('Authorization', newAuth, {
+        expires: new Date(res.data.expires_at * 1000),
+        secure: true,
+        sameSite: 'strict',
+        path: '/'
+    });
+    Cookies.set('RefreshToken', res.data.refresh_token, {
+        expires: new Date(res.data.expires_at * 1000 + 7 * 24 * 3600 * 1000),
+        secure: true,
+        sameSite: 'strict',
+        path: '/'
+    });
+    return newAuth;
+};
+
+const handleTokenRefreshAndRetry = async (instance, requestConfig, resolve, reject, resolveFull = false) => {
+    if (isRefreshing) {
+        addRefreshSubscriber((newToken) => {
+            if (!newToken) {
+                router.push('/login');
+                reject(new Error('token 刷新失败'));
+                return;
+            }
+            requestConfig.headers.Authorization = newToken;
+            instance(requestConfig).then(response => resolve(resolveFull ? response : response.data)).catch(reject);
+        });
+        return;
+    }
+
+    isRefreshing = true;
+    try {
+        const newAuth = await refreshAuthToken();
+        if (!newAuth) {
+            throw new Error('no refresh token');
+        }
+        isRefreshing = false;
+        onRefreshed(newAuth);
+        requestConfig.headers.Authorization = newAuth;
+        instance(requestConfig).then(response => resolve(resolveFull ? response : response.data)).catch(reject);
+    } catch (refreshErr) {
+        isRefreshing = false;
+        refreshSubscribers.forEach(cb => cb(null));
+        refreshSubscribers = [];
+        Cookies.remove('Authorization');
+        Cookies.remove('RefreshToken');
+        router.push('/login');
+        reject(refreshErr);
+    }
+};
+
 const doRequest = (method, url, params) => {
     if (!params) {
         params = {};
     }
 
-    let authorization = Cookies.get('Authorization')
-    let baseUrl = `${window.location.protocol}//${window.location.host}`
-
-    if (import.meta.env.MODE === 'development') {
-        baseUrl = `${window.location.protocol}//${window.location.hostname}:5106`;
-    }
+    let authorization = Cookies.get('Authorization');
 
     const instance = axios.create({
-        baseURL: baseUrl,
-        timeout: 0,
+        baseURL: getBaseUrl(),
+        timeout: 30000,
         withCredentials: true,
     })
 
@@ -56,13 +118,7 @@ const doRequest = (method, url, params) => {
             let status = response.status
             let data = response.data
 
-            if (status == 401) {
-                router.push('/login');
-                reject(data);
-                return;
-            }
-
-            if (status != 200) {
+            if (status < 200 || status >= 300) {
                 if (data.error) {
                     ElMessage.error(data.error);
                 } else {
@@ -74,62 +130,9 @@ const doRequest = (method, url, params) => {
 
             resolve(data)
         }).catch(async function (error) {
-            if (error.response && error.response.status == 401) {
-                // 尝试刷新 token
-                const refreshToken = Cookies.get('RefreshToken');
-                if (refreshToken && !isRefreshing) {
-                    isRefreshing = true;
-                    try {
-                        const res = await axios.post(baseUrl + '/api/user/refresh', {
-                            refresh_token: refreshToken
-                        });
-                        const newAuth = 'Bearer ' + res.data.token;
-                        Cookies.set('Authorization', newAuth, {
-                            expires: new Date(res.data.expires_at * 1000),
-                            secure: true,
-                            sameSite: 'strict',
-                            path: '/'
-                        });
-                        Cookies.set('RefreshToken', res.data.refresh_token, {
-                            expires: new Date(res.data.expires_at * 1000 + 7 * 24 * 3600 * 1000),
-                            secure: true,
-                            sameSite: 'strict',
-                            path: '/'
-                        });
-                        isRefreshing = false;
-                        onRefreshed(newAuth);
-
-                        // 重试原始请求
-                        requestConfig.headers.Authorization = newAuth;
-                        instance(requestConfig).then(resolve).catch(reject);
-                        return;
-                    } catch (refreshErr) {
-                        isRefreshing = false;
-                        refreshSubscribers.forEach(cb => cb(null));
-                        refreshSubscribers = [];
-                        Cookies.remove('Authorization');
-                        Cookies.remove('RefreshToken');
-                        router.push('/login');
-                        reject(refreshErr);
-                        return;
-                    }
-                }
-
-                if (isRefreshing) {
-                    // 等待刷新完成，然后重试
-                    addRefreshSubscriber((newToken) => {
-                        if (!newToken) {
-                            router.push('/login');
-                            reject(new Error('token 刷新失败'));
-                            return;
-                        }
-                        requestConfig.headers.Authorization = newToken;
-                        instance(requestConfig).then(resolve).catch(reject);
-                    });
-                    return;
-                }
-
-                router.push('/login');
+            if (error.response && error.response.status === 401) {
+                await handleTokenRefreshAndRetry(instance, requestConfig, resolve, reject);
+                return;
             }
 
             if (error.response && error.response.data && error.response.data.error) {
@@ -143,9 +146,36 @@ const doRequest = (method, url, params) => {
     });
 }
 
+const doDownload = (url) => {
+    let config = {
+        method: 'post',
+        url,
+        headers: { Authorization: Cookies.get('Authorization') },
+        responseType: 'blob'
+    };
+    const instance = axios.create({ baseURL: getBaseUrl(), timeout: 300000, withCredentials: true });
+
+    return new Promise((resolve, reject) => {
+        instance(config).then(response => {
+            if (response.status < 200 || response.status >= 300) {
+                reject(new Error('下载失败'));
+                return;
+            }
+            resolve(response);
+        }).catch(async error => {
+            if (error.response && error.response.status === 401) {
+                await handleTokenRefreshAndRetry(instance, config, resolve, reject, true);
+                return;
+            }
+            reject(error);
+        });
+    });
+}
+
 export default {
     get: (url, params) => doRequest('get', url, params),
     post: (url, params) => doRequest('post', url, params),
     put: (url, params) => doRequest('put', url, params),
-    delete: (url, params) => doRequest('delete', url, params)
+    delete: (url, params) => doRequest('delete', url, params),
+    download: (url) => doDownload(url)
 }

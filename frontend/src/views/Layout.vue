@@ -42,6 +42,10 @@
                     <el-icon><Coin /></el-icon>
                     <span>数据库</span>
                 </el-menu-item>
+                <el-menu-item index="/software">
+                    <el-icon><Goods /></el-icon>
+                    <span>软件</span>
+                </el-menu-item>
                 <el-menu-item index="/docker">
                     <el-icon><Cpu /></el-icon>
                     <span>容器</span>
@@ -133,6 +137,7 @@ import {
     DataAnalysis,
     Odometer,
     Grid,
+    Goods,
     Coin,
     SwitchButton
 } from '@element-plus/icons-vue';

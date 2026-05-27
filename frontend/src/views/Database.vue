@@ -53,7 +53,7 @@
                     <el-button size="small" @click="test(scope.row)">测试连接</el-button>
                     <el-button size="small" type="warning" :loading="backupLoading[scope.row.id]" @click="backup(scope.row)">备份</el-button>
                     <el-button size="small" type="primary" @click="edit(scope.row)">编辑</el-button>
-                    <el-button size="small" type="danger" @click="del(scope.row)">删除</el-button>
+                    <el-button size="small" type="danger" :loading="deleteLoading[scope.row.id]" @click="del(scope.row)">删除</el-button>
                 </template>
             </el-table-column>
         </el-table>
@@ -201,7 +201,7 @@ const batchDelete = () => {
         api.post('/api/db/batch', { action: 'delete', ids }).then(() => {
             ElMessage.success('删除成功');
             adjustPageAfterDeletion(ids.length);
-            getList().then(() => { tableRef.value?.clearSelection(); });
+            getList().finally(() => { tableRef.value?.clearSelection(); });
         }).catch(err => ElMessage.error(err?.response?.data?.error || '批量删除失败')).finally(() => {
             batchDeleteLoading.value = false;
         });
@@ -288,18 +288,17 @@ const handleSubmit = () => {
     if (form.value.id === 0) {
         api.post('/api/db', data).then(() => {
             ElMessage.success('添加成功');
-            dialogVisible.value = false;
-            getList();
+            getList().then(() => { dialogVisible.value = false; });
         }).catch(err => ElMessage.error(err?.response?.data?.error || '添加失败'));
     } else {
         api.put('/api/db/' + data.id, data).then(() => {
             ElMessage.success('修改成功');
-            dialogVisible.value = false;
-            getList();
+            getList().then(() => { dialogVisible.value = false; });
         }).catch(err => ElMessage.error(err?.response?.data?.error || '修改失败'));
     }
 };
 
+const deleteLoading = ref({});
 const backupLoading = ref({});
 const backup = row => {
     backupLoading.value[row.id] = true;
@@ -347,11 +346,14 @@ const del = row => {
         cancelButtonText: '取消',
         type: 'warning'
     }).then(() => {
+        deleteLoading.value[row.id] = true;
         api.delete('/api/db/' + row.id).then(() => {
             ElMessage.success('删除成功');
             adjustPageAfterDeletion(1);
             getList();
-        }).catch(err => ElMessage.error(err?.response?.data?.error || '删除失败'));
+        }).catch(err => ElMessage.error(err?.response?.data?.error || '删除失败')).finally(() => {
+            deleteLoading.value[row.id] = false;
+        });
     });
 };
 

@@ -415,7 +415,7 @@ func (m *DBCredentialModel) List(offset, limit int, nameFilter, typeFilter strin
 func (m *DBCredentialModel) Update(credential *DBCredential) error {
 	return m.db.Transaction(func(tx *gorm.DB) error {
 		var existing DBCredential
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&existing, credential.ID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).First(&existing, credential.ID).Error; err != nil {
 			return err
 		}
 		var count int64
@@ -536,8 +536,9 @@ func (dc *DBCredential) TestConnection() (bool, error) {
 	return true, nil
 }
 
-// formatSQLValue formats a Go value for SQL INSERT statements
-func formatSQLValue(v any) string {
+// formatSQLValue formats a Go value for SQL INSERT statements.
+// hexStyle: "mysql" → X'...', "sqlserver" → 0x..., "oracle" → HEXTORAW('...')
+func formatSQLValue(v any, hexStyle string) string {
 	if v == nil {
 		return "NULL"
 	}
@@ -545,7 +546,15 @@ func formatSQLValue(v any) string {
 	case time.Time:
 		return "'" + val.Format("2006-01-02 15:04:05") + "'"
 	case []byte:
-		return "X'" + fmt.Sprintf("%x", val) + "'"
+		hex := fmt.Sprintf("%x", val)
+		switch hexStyle {
+		case "sqlserver":
+			return "0x" + hex
+		case "oracle":
+			return "HEXTORAW('" + hex + "')"
+		default:
+			return "X'" + hex + "'"
+		}
 	case string:
 		return "'" + strings.ReplaceAll(val, "'", "''") + "'"
 	case bool:
@@ -565,8 +574,8 @@ func formatSQLValue(v any) string {
 }
 
 // dumpTableData 读取表数据并写入INSERT语句（SQL Server/Oracle共享）
-func (dc *DBCredential) dumpTableData(ctx context.Context, db *gorm.DB, w io.Writer, table string, quoteLeft, quoteRight string) error {
-	dataRows, err := db.Raw(fmt.Sprintf("SELECT * FROM %s%s%s", quoteLeft, table, quoteRight)).Rows()
+func (dc *DBCredential) dumpTableData(ctx context.Context, db *gorm.DB, w io.Writer, table, quoteLeft, quoteRight, hexStyle string) error {
+	dataRows, err := db.WithContext(ctx).Raw(fmt.Sprintf("SELECT * FROM %s%s%s", quoteLeft, table, quoteRight)).Rows()
 	if err != nil {
 		fmt.Fprintf(w, "-- 读取数据失败: %v\n\n", err)
 		return nil
@@ -605,7 +614,7 @@ func (dc *DBCredential) dumpTableData(ctx context.Context, db *gorm.DB, w io.Wri
 		}
 		colValues := make([]string, len(colNames))
 		for i, v := range vals {
-			colValues[i] = formatSQLValue(v)
+			colValues[i] = formatSQLValue(v, hexStyle)
 		}
 		fmt.Fprintf(w, "INSERT INTO %s%s%s (%s) VALUES (%s);\n",
 			quoteLeft, table, quoteRight,
@@ -668,7 +677,9 @@ func (dc *DBCredential) backupMySQL(ctx context.Context, tmpDir, timestamp strin
 		cmd.Env = append(cmd.Env, "MYSQL_PWD="+dc.Config.Password)
 	}
 	if output, err := cmd.CombinedOutput(); err != nil {
-		os.Remove(filePath)
+		if rmErr := os.Remove(filePath); rmErr != nil {
+			log.Printf("警告: 清理mysqldump残留文件失败: %v", rmErr)
+		}
 		log.Printf("mysqldump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, string(output))
 		return "", "", fmt.Errorf("mysqldump备份失败")
 	}
@@ -695,7 +706,9 @@ func (dc *DBCredential) backupPostgres(ctx context.Context, tmpDir, timestamp st
 		cmd.Env = append(cmd.Env, "PGPASSWORD="+dc.Config.Password)
 	}
 	if output, err := cmd.CombinedOutput(); err != nil {
-		os.Remove(filePath)
+		if rmErr := os.Remove(filePath); rmErr != nil {
+			log.Printf("警告: 清理pg_dump残留文件失败: %v", rmErr)
+		}
 		log.Printf("pg_dump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, string(output))
 		return "", "", fmt.Errorf("pg_dump备份失败")
 	}
@@ -791,7 +804,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 	var tables []struct {
 		TableName string
 	}
-	if err := db.Raw("SELECT TABLE_NAME as TableName FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE' AND TABLE_CATALOG=?", dc.Config.DBName).Scan(&tables).Error; err != nil {
+	if err := db.WithContext(ctx).Raw("SELECT TABLE_NAME as TableName FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE' AND TABLE_CATALOG=?", dc.Config.DBName).Scan(&tables).Error; err != nil {
 		f.Close()
 		os.Remove(filePath)
 		return "", "", fmt.Errorf("查询表列表失败: %v", err)
@@ -821,7 +834,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 			NumericScale     *int
 			IsNullable       string
 		}
-		if err := db.Raw("SELECT COLUMN_NAME as ColumnName, DATA_TYPE as DataType, CHARACTER_MAXIMUM_LENGTH as MaxLength, NUMERIC_PRECISION as NumericPrecision, NUMERIC_SCALE as NumericScale, IS_NULLABLE as IsNullable FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME=? AND TABLE_CATALOG=? ORDER BY ORDINAL_POSITION", table, dc.Config.DBName).Scan(&cols).Error; err != nil {
+		if err := db.WithContext(ctx).Raw("SELECT COLUMN_NAME as ColumnName, DATA_TYPE as DataType, CHARACTER_MAXIMUM_LENGTH as MaxLength, NUMERIC_PRECISION as NumericPrecision, NUMERIC_SCALE as NumericScale, IS_NULLABLE as IsNullable FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME=? AND TABLE_CATALOG=? ORDER BY ORDINAL_POSITION", table, dc.Config.DBName).Scan(&cols).Error; err != nil {
 			f.Close()
 			os.Remove(filePath)
 			return "", "", fmt.Errorf("查询列信息失败 (表=%s): %w", table, err)
@@ -860,7 +873,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 		}
 		fmt.Fprintf(f, "CREATE TABLE [%s] (\n  %s\n);\n\n", table, strings.Join(colDefs, ",\n  "))
 
-		if err := dc.dumpTableData(ctx, db, f, table, "[", "]"); err != nil {
+		if err := dc.dumpTableData(ctx, db, f, table, "[", "]", "sqlserver"); err != nil {
 			f.Close()
 			os.Remove(filePath)
 			return "", "", err
@@ -936,12 +949,13 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 	fmt.Fprintf(f, "-- Oracle Backup: %s\n-- Date: %s\n\n", dc.Config.DBName, time.Now().Format("2006-01-02 15:04:05"))
 
 	var tables []string
-	rows, err := db.Raw("SELECT table_name FROM user_tables ORDER BY table_name").Rows()
+	rows, err := db.WithContext(ctx).Raw("SELECT table_name FROM user_tables ORDER BY table_name").Rows()
 	if err != nil {
 		f.Close()
 		os.Remove(filePath)
 		return "", "", fmt.Errorf("查询表列表失败: %v", err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var t string
 		if err := rows.Scan(&t); err != nil {
@@ -958,7 +972,6 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 		os.Remove(filePath)
 		return "", "", fmt.Errorf("读取表名列表失败: %w", err)
 	}
-	rows.Close()
 
 	for _, table := range tables {
 		select {
@@ -983,7 +996,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 			DataLength    *int
 			Nullable      string
 		}
-		if err := db.Raw("SELECT column_name as ColumnName, data_type as DataType, data_precision as DataPrecision, data_scale as DataScale, data_length as DataLength, nullable as Nullable FROM user_tab_columns WHERE table_name = ? ORDER BY column_id", table).Scan(&cols).Error; err != nil {
+		if err := db.WithContext(ctx).Raw("SELECT column_name as ColumnName, data_type as DataType, data_precision as DataPrecision, data_scale as DataScale, data_length as DataLength, nullable as Nullable FROM user_tab_columns WHERE table_name = ? ORDER BY column_id", table).Scan(&cols).Error; err != nil {
 			f.Close()
 			os.Remove(filePath)
 			return "", "", fmt.Errorf("查询列信息失败 (表=%s): %w", table, err)
@@ -1020,7 +1033,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 			fmt.Fprintf(f, "CREATE TABLE \"%s\" (\n  %s\n);\n\n", table, strings.Join(colDefs, ",\n  "))
 		}
 
-		if err := dc.dumpTableData(ctx, db, f, table, "\"", "\""); err != nil {
+		if err := dc.dumpTableData(ctx, db, f, table, "\"", "\"", "oracle"); err != nil {
 			f.Close()
 			os.Remove(filePath)
 			return "", "", err
@@ -1046,7 +1059,9 @@ func (dc *DBCredential) backupRedis(ctx context.Context, tmpDir, timestamp strin
 		cmd.Env = append(cmd.Env, "REDISCLI_AUTH="+dc.Config.Password)
 	}
 	if output, err := cmd.CombinedOutput(); err != nil {
-		os.Remove(filePath)
+		if rmErr := os.Remove(filePath); rmErr != nil {
+			log.Printf("警告: 清理redis-cli残留文件失败: %v", rmErr)
+		}
 		log.Printf("redis-cli备份失败 (host=%s): %s", dc.Config.Host, string(output))
 		return "", "", fmt.Errorf("redis-cli备份失败")
 	}

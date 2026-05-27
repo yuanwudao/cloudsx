@@ -508,7 +508,7 @@ func (uc *DatabaseController) Backup(c *gin.Context) {
 		return
 	}
 
-	key := strconv.Itoa(int(id))
+	key := strconv.FormatUint(uint64(id), 10)
 	mu, loaded := uc.backupLocks.Load(key)
 	if !loaded {
 		mu, _ = uc.backupLocks.LoadOrStore(key, &sync.Mutex{})

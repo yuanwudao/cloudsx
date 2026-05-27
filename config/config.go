@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -9,16 +11,17 @@ import (
 
 // Config 应用配置结构
 type Config struct {
-	Port         string `mapstructure:"port"`
-	Database     string `mapstructure:"database"`
-	JWTSecret    string `mapstructure:"jwt_secret"`
-	LogLevel     string `mapstructure:"log_level"`
-	Version      string `mapstructure:"version"`
-	Salt         string `mapstructure:"salt"`
-	Data         string `mapstructure:"data"`
-	Web          string `mapstructure:"web"`
-	UpdateURL    string `mapstructure:"update_url"`
-	LogRetention int    `mapstructure:"log_retention"`
+	Port           string `mapstructure:"port"`
+	Database       string `mapstructure:"database"`
+	JWTSecret      string `mapstructure:"jwt_secret"`
+	LogLevel       string `mapstructure:"log_level"`
+	Version        string `mapstructure:"version"`
+	Salt           string `mapstructure:"salt"`
+	EncryptionKey  string `mapstructure:"encryption_key"`
+	Data           string `mapstructure:"data"`
+	Web            string `mapstructure:"web"`
+	UpdateURL      string `mapstructure:"update_url"`
+	LogRetention   int    `mapstructure:"log_retention"`
 }
 
 var configInstance *Config
@@ -60,6 +63,18 @@ func LoadConfig() error {
 		return err
 	}
 
+	if configInstance.EncryptionKey == "" {
+		key, err := generateEncryptionKey()
+		if err != nil {
+			return err
+		}
+		configInstance.EncryptionKey = key
+		viper.Set("encryption_key", configInstance.EncryptionKey)
+		if err := viper.WriteConfig(); err != nil {
+			return fmt.Errorf("保存encryption_key失败: %v", err)
+		}
+	}
+
 	return nil
 }
 
@@ -91,6 +106,15 @@ func SetConfigValue(key string, value interface{}, save bool) error {
 	}
 
 	return nil
+}
+
+// generateEncryptionKey 生成随机的32字节hex加密密钥
+func generateEncryptionKey() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("生成加密密钥失败: %v", err)
+	}
+	return hex.EncodeToString(b), nil
 }
 
 // IsValidConfigKey 检查键是否为有效配置键

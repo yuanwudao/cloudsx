@@ -73,6 +73,7 @@ func (uc *DatabaseController) GetDatabaseList(c *gin.Context) {
 	credentialModel := models.NewDBCredentialModel(uc.db)
 	result, err := credentialModel.List(offset, limit, nameFilter, typeFilter)
 	if err != nil {
+		log.Printf("获取数据库凭证列表失败: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取数据库凭证列表失败"})
 		return
 	}

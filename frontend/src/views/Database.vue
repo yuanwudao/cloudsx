@@ -50,7 +50,7 @@
                     </el-button>
                 </template>
                 <template #default="scope">
-                    <el-button size="small" @click="test(scope.row)">测试连接</el-button>
+                    <el-button :loading="testRowLoading[scope.row.id]" size="small" @click="test(scope.row)">测试连接</el-button>
                     <el-button size="small" type="warning" :loading="backupLoading[scope.row.id]" @click="backup(scope.row)">备份</el-button>
                     <el-button size="small" type="primary" @click="edit(scope.row)">编辑</el-button>
                     <el-button size="small" type="danger" :loading="deleteLoading[scope.row.id]" @click="del(scope.row)">删除</el-button>
@@ -114,7 +114,7 @@
             <template #footer>
                 <el-button @click="dialogVisible = false">取消</el-button>
                 <el-button :loading="testLoading" @click="testInDialog">测试连接</el-button>
-                <el-button type="primary" @click="handleSubmit">提交</el-button>
+                <el-button type="primary" :loading="submitLoading" @click="handleSubmit">提交</el-button>
             </template>
         </el-dialog>
     </el-card>
@@ -209,10 +209,13 @@ const batchDelete = () => {
 };
 
 const test = row => {
+    testRowLoading.value[row.id] = true;
     api.post('/api/db/test/' + row.id).then(() => {
         ElMessage.success('此数据库可以正常连接');
         getList();
-    }).catch(err => ElMessage.error(err?.response?.data?.error || '连接测试失败'));
+    }).catch(err => ElMessage.error(err?.response?.data?.error || '连接测试失败')).finally(() => {
+        testRowLoading.value[row.id] = false;
+    });
 };
 
 const testInDialog = () => {
@@ -285,20 +288,29 @@ const handleSubmit = () => {
     if (data.id && !data.password) {
         delete data.password;
     }
+    submitLoading.value = true;
     if (form.value.id === 0) {
         api.post('/api/db', data).then(() => {
             ElMessage.success('添加成功');
-            getList().then(() => { dialogVisible.value = false; });
-        }).catch(err => ElMessage.error(err?.response?.data?.error || '添加失败'));
+            dialogVisible.value = false;
+            getList();
+        }).catch(err => ElMessage.error(err?.response?.data?.error || '添加失败')).finally(() => {
+            submitLoading.value = false;
+        });
     } else {
         api.put('/api/db/' + data.id, data).then(() => {
             ElMessage.success('修改成功');
-            getList().then(() => { dialogVisible.value = false; });
-        }).catch(err => ElMessage.error(err?.response?.data?.error || '修改失败'));
+            dialogVisible.value = false;
+            getList();
+        }).catch(err => ElMessage.error(err?.response?.data?.error || '修改失败')).finally(() => {
+            submitLoading.value = false;
+        });
     }
 };
 
+const submitLoading = ref(false);
 const deleteLoading = ref({});
+const testRowLoading = ref({});
 const backupLoading = ref({});
 const backup = row => {
     backupLoading.value[row.id] = true;

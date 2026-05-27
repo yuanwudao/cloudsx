@@ -556,6 +556,8 @@ func formatSQLValue(v any, hexStyle string) string {
 			return "X'" + hex + "'"
 		}
 	case string:
+		// Note: MySQL with NO_BACKSLASH_ESCAPES=off treats \ as escape char;
+		// backslash-containing values may need escaping for MySQL backup accuracy.
 		return "'" + strings.ReplaceAll(val, "'", "''") + "'"
 	case bool:
 		if val {
@@ -681,7 +683,7 @@ func (dc *DBCredential) backupMySQL(ctx context.Context, tmpDir, timestamp strin
 			log.Printf("警告: 清理mysqldump残留文件失败: %v", rmErr)
 		}
 		log.Printf("mysqldump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, string(output))
-		return "", "", fmt.Errorf("mysqldump备份失败")
+		return "", "", fmt.Errorf("mysqldump备份失败: %w", err)
 	}
 
 	return filePath, fileName, nil
@@ -710,7 +712,7 @@ func (dc *DBCredential) backupPostgres(ctx context.Context, tmpDir, timestamp st
 			log.Printf("警告: 清理pg_dump残留文件失败: %v", rmErr)
 		}
 		log.Printf("pg_dump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, string(output))
-		return "", "", fmt.Errorf("pg_dump备份失败")
+		return "", "", fmt.Errorf("pg_dump备份失败: %w", err)
 	}
 
 	return filePath, fileName, nil
@@ -913,7 +915,7 @@ func (dc *DBCredential) backupClickHouse(ctx context.Context, tmpDir, timestamp 
 		f.Close()
 		os.Remove(filePath)
 		log.Printf("clickhouse-client备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, stderr.String())
-		return "", "", fmt.Errorf("clickhouse-client备份失败")
+		return "", "", fmt.Errorf("clickhouse-client备份失败: %w", err)
 	}
 
 	return filePath, fileName, nil
@@ -1063,7 +1065,7 @@ func (dc *DBCredential) backupRedis(ctx context.Context, tmpDir, timestamp strin
 			log.Printf("警告: 清理redis-cli残留文件失败: %v", rmErr)
 		}
 		log.Printf("redis-cli备份失败 (host=%s): %s", dc.Config.Host, string(output))
-		return "", "", fmt.Errorf("redis-cli备份失败")
+		return "", "", fmt.Errorf("redis-cli备份失败: %w", err)
 	}
 
 	if _, err := os.Stat(filePath); err != nil {

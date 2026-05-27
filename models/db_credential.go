@@ -717,6 +717,9 @@ func (dc *DBCredential) backupPostgres(ctx context.Context, tmpDir, timestamp st
 
 	cmd := exec.CommandContext(ctx, "pg_dump", args...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+	if dc.Config.SSLMode != "" {
+		cmd.Env = append(cmd.Env, "PGSSLMODE="+dc.Config.SSLMode)
+	}
 	if dc.Config.Password != "" {
 		cmd.Env = append(cmd.Env, "PGPASSWORD="+dc.Config.Password)
 	}

@@ -421,7 +421,7 @@ const getList = () => {
         tableData.value = res.list;
         if (tableData.value.length === 0 && page.value > 1) {
             page.value--;
-            getList();
+            return getList();
         }
     }).catch(err => ElMessage.error(err?.response?.data?.error || '获取列表失败')).finally(() => {
         loading.value = false;

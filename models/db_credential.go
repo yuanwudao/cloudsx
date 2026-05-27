@@ -564,6 +564,14 @@ func (dc *DBCredential) TestConnection() (bool, error) {
 	return true, nil
 }
 
+// sanitizeOutput 清理备份工具输出中的密码，防止泄露到日志
+func sanitizeOutput(output, password string) string {
+	if password == "" {
+		return output
+	}
+	return strings.ReplaceAll(output, password, "***")
+}
+
 // formatSQLValue formats a Go value for SQL INSERT statements.
 // hexStyle: "mysql" → X'...', "sqlserver" → 0x..., "oracle" → HEXTORAW('...')
 func formatSQLValue(v any, hexStyle string) string {
@@ -687,7 +695,8 @@ func (dc *DBCredential) Backup(tmpDir string) (filePath string, fileName string,
 }
 
 func (dc *DBCredential) backupMySQL(ctx context.Context, tmpDir, timestamp string) (string, string, error) {
-	fileName := fmt.Sprintf("%s_%s.sql", dc.Config.DBName, timestamp)
+	safeName := filepath.Base(dc.Config.DBName)
+	fileName := fmt.Sprintf("%s_%s.sql", safeName, timestamp)
 	filePath := filepath.Join(tmpDir, fileName)
 
 	args := []string{
@@ -711,7 +720,7 @@ func (dc *DBCredential) backupMySQL(ctx context.Context, tmpDir, timestamp strin
 		if rmErr := os.Remove(filePath); rmErr != nil {
 			log.Printf("警告: 清理mysqldump残留文件失败: %v", rmErr)
 		}
-		log.Printf("mysqldump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, string(output))
+		log.Printf("mysqldump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, sanitizeOutput(string(output), dc.Config.Password))
 		return "", "", fmt.Errorf("mysqldump备份失败: %w", err)
 	}
 
@@ -719,7 +728,8 @@ func (dc *DBCredential) backupMySQL(ctx context.Context, tmpDir, timestamp strin
 }
 
 func (dc *DBCredential) backupPostgres(ctx context.Context, tmpDir, timestamp string) (string, string, error) {
-	fileName := fmt.Sprintf("%s_%s.sql", dc.Config.DBName, timestamp)
+	safeName := filepath.Base(dc.Config.DBName)
+	fileName := fmt.Sprintf("%s_%s.sql", safeName, timestamp)
 	filePath := filepath.Join(tmpDir, fileName)
 
 	args := []string{
@@ -743,7 +753,7 @@ func (dc *DBCredential) backupPostgres(ctx context.Context, tmpDir, timestamp st
 		if rmErr := os.Remove(filePath); rmErr != nil {
 			log.Printf("警告: 清理pg_dump残留文件失败: %v", rmErr)
 		}
-		log.Printf("pg_dump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, string(output))
+		log.Printf("pg_dump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, sanitizeOutput(string(output), dc.Config.Password))
 		return "", "", fmt.Errorf("pg_dump备份失败: %w", err)
 	}
 
@@ -804,7 +814,8 @@ func (dc *DBCredential) backupSQLite(ctx context.Context, tmpDir, timestamp stri
 }
 
 func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp string) (string, string, error) {
-	fileName := fmt.Sprintf("%s_%s.sql", dc.Config.DBName, timestamp)
+	safeName := filepath.Base(dc.Config.DBName)
+	fileName := fmt.Sprintf("%s_%s.sql", safeName, timestamp)
 	filePath := filepath.Join(tmpDir, fileName)
 
 	dsn := fmt.Sprintf("sqlserver://%s:%s@%s:%d?database=%s",
@@ -921,7 +932,8 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 }
 
 func (dc *DBCredential) backupClickHouse(ctx context.Context, tmpDir, timestamp string) (string, string, error) {
-	fileName := fmt.Sprintf("%s_%s.sql", dc.Config.DBName, timestamp)
+	safeName := filepath.Base(dc.Config.DBName)
+	fileName := fmt.Sprintf("%s_%s.sql", safeName, timestamp)
 	filePath := filepath.Join(tmpDir, fileName)
 
 	f, err := os.Create(filePath)
@@ -949,7 +961,7 @@ func (dc *DBCredential) backupClickHouse(ctx context.Context, tmpDir, timestamp 
 	if err := cmd.Run(); err != nil {
 		f.Close()
 		os.Remove(filePath)
-		log.Printf("clickhouse-client备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, stderr.String())
+		log.Printf("clickhouse-client备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, sanitizeOutput(stderr.String(), dc.Config.Password))
 		return "", "", fmt.Errorf("clickhouse-client备份失败: %w", err)
 	}
 
@@ -957,7 +969,8 @@ func (dc *DBCredential) backupClickHouse(ctx context.Context, tmpDir, timestamp 
 }
 
 func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp string) (string, string, error) {
-	fileName := fmt.Sprintf("%s_%s.sql", dc.Config.DBName, timestamp)
+	safeName := filepath.Base(dc.Config.DBName)
+	fileName := fmt.Sprintf("%s_%s.sql", safeName, timestamp)
 	filePath := filepath.Join(tmpDir, fileName)
 
 	dsn := fmt.Sprintf("oracle://%s:%s@%s:%d/%s",
@@ -1099,7 +1112,7 @@ func (dc *DBCredential) backupRedis(ctx context.Context, tmpDir, timestamp strin
 		if rmErr := os.Remove(filePath); rmErr != nil {
 			log.Printf("警告: 清理redis-cli残留文件失败: %v", rmErr)
 		}
-		log.Printf("redis-cli备份失败 (host=%s): %s", dc.Config.Host, string(output))
+		log.Printf("redis-cli备份失败 (host=%s): %s", dc.Config.Host, sanitizeOutput(string(output), dc.Config.Password))
 		return "", "", fmt.Errorf("redis-cli备份失败: %w", err)
 	}
 

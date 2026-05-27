@@ -698,6 +698,7 @@ func (dc *DBCredential) backupMySQL(ctx context.Context, tmpDir, timestamp strin
 		"--routines",
 		"--triggers",
 		"--result-file=" + filePath,
+		"--",
 		dc.Config.DBName,
 	}
 

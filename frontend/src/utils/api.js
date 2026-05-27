@@ -135,12 +135,6 @@ const doRequest = (method, url, params) => {
                 return;
             }
 
-            if (error.response && error.response.data && error.response.data.error) {
-                ElMessage.error(error.response.data.error);
-            } else {
-                ElMessage.error(error.message);
-            }
-
             reject(error)
         })
     });

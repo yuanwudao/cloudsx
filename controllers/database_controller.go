@@ -181,7 +181,11 @@ func (uc *DatabaseController) Create(c *gin.Context) {
 	credentialModel := models.NewDBCredentialModel(uc.db)
 	if err := credentialModel.Create(credential); err != nil {
 		log.Printf("创建数据库凭证失败: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建数据库凭证失败"})
+		status := http.StatusInternalServerError
+		if errors.Is(err, models.ErrCredentialNameExists) {
+			status = http.StatusConflict
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -288,7 +292,12 @@ func (uc *DatabaseController) Update(c *gin.Context) {
 	}
 
 	if err := credentialModel.Update(credential); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新失败"})
+		log.Printf("更新数据库凭证失败: %v", err)
+		status := http.StatusInternalServerError
+		if errors.Is(err, models.ErrCredentialNameExists) {
+			status = http.StatusConflict
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -500,7 +509,10 @@ func (uc *DatabaseController) Backup(c *gin.Context) {
 	}
 
 	key := strconv.Itoa(int(id))
-	mu, _ := uc.backupLocks.LoadOrStore(key, &sync.Mutex{})
+	mu, loaded := uc.backupLocks.Load(key)
+	if !loaded {
+		mu, _ = uc.backupLocks.LoadOrStore(key, &sync.Mutex{})
+	}
 	lock, ok := mu.(*sync.Mutex)
 	if !ok {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "内部错误"})

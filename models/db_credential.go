@@ -40,6 +40,9 @@ import (
 // ErrCredentialNotFound 凭证不存在错误
 var ErrCredentialNotFound = errors.New("凭证不存在")
 
+// ErrCredentialNameExists 凭证名称已存在错误
+var ErrCredentialNameExists = errors.New("凭证名称已存在")
+
 // DatabaseType 数据库类型枚举
 type DatabaseType string
 
@@ -350,7 +353,7 @@ func (m *DBCredentialModel) Create(credential *DBCredential) error {
 			return err
 		}
 		if count > 0 {
-			return errors.New("凭证名称已存在")
+			return ErrCredentialNameExists
 		}
 		return tx.Create(credential).Error
 	})
@@ -420,7 +423,7 @@ func (m *DBCredentialModel) Update(credential *DBCredential) error {
 			return err
 		}
 		if count > 0 {
-			return errors.New("凭证名称已存在")
+			return ErrCredentialNameExists
 		}
 		return tx.Save(credential).Error
 	})

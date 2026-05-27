@@ -142,11 +142,16 @@ func checkAliveStatus(id string) string {
 		s, _ := readStatus(id)
 		return s.Status
 	}
-	if id == "nginx-installer" {
-		CheckNginxStatus()
-		s, _ := readStatus(id)
-		return s.Status
-	}
+		if id == "nginx-installer" {
+			CheckNginxStatus()
+			s, _ := readStatus(id)
+			return s.Status
+		}
+		if id == "ftp-installer" {
+			CheckFtpStatus()
+			s, _ := readStatus(id)
+			return s.Status
+		}
 	s, _ := readStatus(id)
 	if s.Status == "running" && s.PID > 0 && !isPIDAlive(s.PID) {
 		s.Status = "stopped"
@@ -184,10 +189,14 @@ func ListPlugins() ([]PluginInfo, error) {
 			_, err := exec.LookPath("docker")
 			installed = err == nil
 		}
-		if id == "nginx-installer" {
-			_, err := exec.LookPath("nginx")
-			installed = err == nil
-		}
+			if id == "nginx-installer" {
+				_, err := exec.LookPath("nginx")
+				installed = err == nil
+			}
+			if id == "ftp-installer" {
+				_, err := exec.LookPath("vsftpd")
+				installed = err == nil
+			}
 			list = append(list, PluginInfo{
 				ID:          m.ID,
 				Name:        m.Name,

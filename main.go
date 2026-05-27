@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -54,15 +53,10 @@ func main() {
 
 	models.StartBlacklistCleanup()
 
-	if err := utils.EnsureBuiltinDockerPlugin(); err != nil {
-		utils.PrintRed("注册内置插件失败: %v", err)
-	}
+	// IPTABLES cleanup is fast, keep it synchronous
 	utils.CleanupOldIptablesPlugin()
 
-	if err := utils.EnsureBuiltinNginxPlugin(); err != nil {
-		utils.PrintRed("注册内置插件失败: %v", err)
-	}
-
+	// 首次运行初始化向导（交互式，需要终端，在HTTP启动前完成）
 	if firstRun {
 		utils.PrintWhite("欢迎使用 CloudSX 服务器管理面板")
 		utils.PrintWhite("首次运行，正在进行初始化配置...")
@@ -80,7 +74,6 @@ func main() {
 	if config.Get().LogLevel == "release" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-
 
 	engine := gin.Default()
 	engine.MaxMultipartMemory = 32 << 20 // 32MB 内存缓冲，超过则写临时文件
@@ -108,29 +101,41 @@ func main() {
 
 	port := config.Get().Port
 	killPortProcess(port)
-		monitorModel := models.NewMonitorModel()
 
-		routers.InitRoutes(engine, db, monitorModel)
+	monitorModel := models.NewMonitorModel()
+	routers.InitRoutes(engine, db, monitorModel)
 
-		ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
 
-		var wg sync.WaitGroup
-		wg.Add(1)
+	// 初始化内置插件（异步，不阻塞HTTP服务器启动）
+	go func() {
+		if err := utils.EnsureBuiltinDockerPlugin(); err != nil {
+			utils.PrintRed("注册内置插件失败: %v", err)
+		}
+	}()
+	go func() {
+		if err := utils.EnsureBuiltinNginxPlugin(); err != nil {
 		go func() {
-			defer wg.Done()
-			startMonitorTicker(ctx, monitorModel, port)
+			if err := utils.EnsureBuiltinFtpPlugin(); err != nil {
+				utils.PrintRed("注册内置插件失败: %v", err)
+			}
 		}()
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			startLogCleanup(ctx, db)
-		}()
+			utils.PrintRed("注册内置插件失败: %v", err)
+		}
+	}()
 
+	// 监控数据采集 goroutine
+	go startMonitorTicker(ctx, monitorModel, port)
+
+	// 日志自动清理 goroutine
+	go startLogCleanup(ctx, db)
+
+	// engine.Run 阻塞主 goroutine，保持进程运行
+	// 当它返回（服务器关闭）后，取消 context 并等待后台任务刷盘
 	if err := engine.Run(":" + port); err != nil {
 		utils.PrintRed("启动服务器失败: %v", err)
 	}
-	cancel()  // 通知goroutine停止
-	wg.Wait() // 等待数据刷盘完成
+	cancel()  // 通知后台 goroutine 停止
 }
 
 func connectDB() (*gorm.DB, error) {
@@ -196,13 +201,20 @@ func startMonitorTicker(ctx context.Context, monitor *models.MonitorModel, port 
 	if _, err := monitor.Save(); err != nil {
 		utils.PrintRed("首次采集监控数据失败: %v", err)
 	} else {
-		internal, _ := utils.GetInternalIP()
-		internet, _ := utils.GetExternalIP()
-		web := config.Get().Web
-		utils.PrintYellow("面板地址(外网)：http://%s:%s/%s \n", internet, port, web)
-		utils.PrintYellow("面板地址(内网)：http://%s:%s/%s \n", internal, port, web)
-		utils.PrintYellow("面板地址(本机)：http://127.0.0.1:%s/%s \n", port, web)
 		utils.PrintGreen("首次监控数据采集成功")
+		utils.PrintYellow("面板地址(本机)：http://127.0.0.1:%s/%s \n", port, config.Get().Web)
+		// IP地址获取有网络延迟，放到后台异步获取并打印
+		go func() {
+			internal, _ := utils.GetInternalIP()
+			internet, _ := utils.GetExternalIP()
+			web := config.Get().Web
+			if internal != "" {
+				utils.PrintYellow("面板地址(内网)：http://%s:%s/%s \n", internal, port, web)
+			}
+			if internet != "" {
+				utils.PrintYellow("面板地址(外网)：http://%s:%s/%s \n", internet, port, web)
+			}
+		}()
 	}
 
 	ticker := time.NewTicker(5 * time.Second)

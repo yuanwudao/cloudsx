@@ -60,6 +60,13 @@ func (u FTPUser) MarshalJSON() ([]byte, error) {
     })
 }
 
+func escapeFtpLike(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
+}
+
 // CreateUser 创建新的FTP用户
 func (u *FTPUser) CreateUser(db *gorm.DB, username, password, rootDir string) (*FTPUser, error) {
 	var existingUser FTPUser
@@ -165,7 +172,7 @@ func (u *FTPUser) ListUsers(db *gorm.DB, offset int, limit int, username string)
 	}
 
 	if username != "" {
-        query = query.Where("username LIKE ?", "%" + username + "%")
+        query = query.Where("username LIKE ? ESCAPE '\\'", "%"+escapeFtpLike(username)+"%")
     }
 
 	var total int64

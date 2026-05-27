@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/nabin13862715183/cloudsx/config"
 )
@@ -74,6 +76,7 @@ var builtinPluginIDs = map[string]bool{
 	"docker-installer":   true,
 	"nginx-installer":    true,
 	"iptables-installer": true,
+	"ftp-installer":      true,
 }
 
 func IsBuiltinPlugin(id string) bool {
@@ -81,7 +84,9 @@ func IsBuiltinPlugin(id string) bool {
 }
 
 func isDockerRunning() bool {
-	cmd := exec.Command("docker", "info")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "info")
 	return cmd.Run() == nil
 }
 

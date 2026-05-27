@@ -1,0 +1,53 @@
+{
+  "id": "ftp-installer",
+  "name": "FTP 服务",
+  "version": "1.0.0",
+  "description": "一键安装、启动、停止和卸载 FTP 服务（vsftpd），支持 CentOS/Ubuntu/Debian 等 Linux 发行版",
+  "author": "内置插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh",
+    "config": "config.sh"
+  },
+  "config": [
+    {
+      "key": "anonymous_enable",
+      "label": "允许匿名访问",
+      "type": "select",
+      "default": "NO",
+      "options": ["YES", "NO"]
+    },
+    {
+      "key": "local_enable",
+      "label": "允许本地用户登录",
+      "type": "select",
+      "default": "YES",
+      "options": ["YES", "NO"]
+    },
+    {
+      "key": "write_enable",
+      "label": "允许写入",
+      "type": "select",
+      "default": "YES",
+      "options": ["YES", "NO"]
+    },
+    {
+      "key": "pasv_min_port",
+      "label": "被动模式最小端口",
+      "type": "string",
+      "default": "30000"
+    },
+    {
+      "key": "pasv_max_port",
+      "label": "被动模式最大端口",
+      "type": "string",
+      "default": "31000"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": []
+  }
+}

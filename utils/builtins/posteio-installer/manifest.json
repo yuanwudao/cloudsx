@@ -1,0 +1,55 @@
+{
+  "id": "posteio-installer",
+  "name": "Poste.io 邮件服务器",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Poste.io 邮件服务器，支持 SMTP/IMAP/POP3/Webmail/反垃圾邮件等功能",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "domain",
+      "label": "邮件域名",
+      "type": "string",
+      "default": "mail.example.com"
+    },
+    {
+      "key": "http_port",
+      "label": "Web 管理端口",
+      "type": "string",
+      "default": "8080"
+    },
+    {
+      "key": "https_port",
+      "label": "HTTPS 端口",
+      "type": "string",
+      "default": "8443"
+    },
+    {
+      "key": "smtp_port",
+      "label": "SMTP 端口",
+      "type": "string",
+      "default": "25"
+    },
+    {
+      "key": "imap_port",
+      "label": "IMAP 端口",
+      "type": "string",
+      "default": "143"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据存储目录",
+      "type": "string",
+      "default": "/opt/posteio/data"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

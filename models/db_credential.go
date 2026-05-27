@@ -311,6 +311,18 @@ func NewDBCredentialModel(db *gorm.DB) *DBCredentialModel {
 	return &DBCredentialModel{db: db}
 }
 
+// isSQLiteFile 验证文件是否为有效SQLite数据库，防止通过备份接口读取任意文件
+func isSQLiteFile(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	magic := make([]byte, 16)
+	n, err := f.Read(magic)
+	return err == nil && n == 16 && string(magic) == "SQLite format 3\x00"
+}
+
 // isValidTableName 校验表名只含安全字符，防止动态SQL注入
 func isValidTableName(name string) bool {
 	if name == "" {
@@ -485,6 +497,9 @@ func (dc *DBCredential) TestConnection() (bool, error) {
 		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
 
 	case SQLite:
+		if !isSQLiteFile(dc.Config.DBName) {
+			return false, fmt.Errorf("不是有效的SQLite数据库文件: %s", dc.Config.DBName)
+		}
 		db, err = gorm.Open(sqlite.Open(dc.Config.DBName), &gorm.Config{})
 
 	case SQLServer:
@@ -738,6 +753,9 @@ func (dc *DBCredential) backupSQLite(ctx context.Context, tmpDir, timestamp stri
 	srcPath := dc.Config.DBName
 	if _, err := os.Stat(srcPath); err != nil {
 		return "", "", fmt.Errorf("SQLite文件不存在: %s", srcPath)
+	}
+	if !isSQLiteFile(srcPath) {
+		return "", "", fmt.Errorf("不是有效的SQLite数据库文件")
 	}
 
 	db, err := gorm.Open(sqlite.Open(srcPath), &gorm.Config{})

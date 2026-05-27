@@ -130,6 +130,10 @@ const encryptionPrefix = "enc:"
 // getEncryptionKey 返回 AES-256 加密密钥，优先使用独立的 EncryptionKey，兼容旧的 Salt 派生方式
 func getEncryptionKey() []byte {
 	cfg := config.Get()
+	if cfg == nil {
+		log.Println("警告: 配置未初始化，加密密钥不可用")
+		return make([]byte, 32)
+	}
 	if cfg.EncryptionKey != "" {
 		key, err := hex.DecodeString(cfg.EncryptionKey)
 		if err == nil && len(key) == 32 {
@@ -738,6 +742,7 @@ func (dc *DBCredential) backupSQLite(ctx context.Context, tmpDir, timestamp stri
 	defer dst.Close()
 
 	if _, err := io.Copy(dst, src); err != nil {
+		dst.Close()
 		os.Remove(filePath)
 		return "", "", fmt.Errorf("复制SQLite文件失败: %v", err)
 	}
@@ -784,6 +789,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 		TableName string
 	}
 	if err := db.Raw("SELECT TABLE_NAME as TableName FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE' AND TABLE_CATALOG=?", dc.Config.DBName).Scan(&tables).Error; err != nil {
+		f.Close()
 		os.Remove(filePath)
 		return "", "", fmt.Errorf("查询表列表失败: %v", err)
 	}
@@ -791,6 +797,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 	for _, t := range tables {
 		select {
 		case <-ctx.Done():
+			f.Close()
 			os.Remove(filePath)
 			return "", "", fmt.Errorf("备份超时")
 		default:
@@ -812,6 +819,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 			IsNullable       string
 		}
 		if err := db.Raw("SELECT COLUMN_NAME as ColumnName, DATA_TYPE as DataType, CHARACTER_MAXIMUM_LENGTH as MaxLength, NUMERIC_PRECISION as NumericPrecision, NUMERIC_SCALE as NumericScale, IS_NULLABLE as IsNullable FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME=? AND TABLE_CATALOG=? ORDER BY ORDINAL_POSITION", table, dc.Config.DBName).Scan(&cols).Error; err != nil {
+			f.Close()
 			os.Remove(filePath)
 			return "", "", fmt.Errorf("查询列信息失败 (表=%s): %w", table, err)
 		}
@@ -850,6 +858,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 		fmt.Fprintf(f, "CREATE TABLE [%s] (\n  %s\n);\n\n", table, strings.Join(colDefs, ",\n  "))
 
 		if err := dc.dumpTableData(ctx, db, f, table, "[", "]"); err != nil {
+			f.Close()
 			os.Remove(filePath)
 			return "", "", err
 		}
@@ -885,6 +894,7 @@ func (dc *DBCredential) backupClickHouse(ctx context.Context, tmpDir, timestamp 
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
+		f.Close()
 		os.Remove(filePath)
 		log.Printf("clickhouse-client备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, stderr.String())
 		return "", "", fmt.Errorf("clickhouse-client备份失败")
@@ -925,6 +935,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 	var tables []string
 	rows, err := db.Raw("SELECT table_name FROM user_tables ORDER BY table_name").Rows()
 	if err != nil {
+		f.Close()
 		os.Remove(filePath)
 		return "", "", fmt.Errorf("查询表列表失败: %v", err)
 	}
@@ -932,6 +943,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 		var t string
 		if err := rows.Scan(&t); err != nil {
 			rows.Close()
+			f.Close()
 			os.Remove(filePath)
 			return "", "", fmt.Errorf("扫描表名失败: %v", err)
 		}
@@ -939,6 +951,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
+		f.Close()
 		os.Remove(filePath)
 		return "", "", fmt.Errorf("读取表名列表失败: %w", err)
 	}
@@ -947,6 +960,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 	for _, table := range tables {
 		select {
 		case <-ctx.Done():
+			f.Close()
 			os.Remove(filePath)
 			return "", "", fmt.Errorf("备份超时")
 		default:
@@ -967,6 +981,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 			Nullable      string
 		}
 		if err := db.Raw("SELECT column_name as ColumnName, data_type as DataType, data_precision as DataPrecision, data_scale as DataScale, data_length as DataLength, nullable as Nullable FROM user_tab_columns WHERE table_name = ? ORDER BY column_id", table).Scan(&cols).Error; err != nil {
+			f.Close()
 			os.Remove(filePath)
 			return "", "", fmt.Errorf("查询列信息失败 (表=%s): %w", table, err)
 		}
@@ -1003,6 +1018,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 		}
 
 		if err := dc.dumpTableData(ctx, db, f, table, "\"", "\""); err != nil {
+			f.Close()
 			os.Remove(filePath)
 			return "", "", err
 		}

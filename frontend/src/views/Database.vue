@@ -98,8 +98,8 @@
                 <el-form-item label="连接密码">
                     <el-input v-model="form.password" :placeholder="form.id ? '留空则不修改密码' : '请输入连接密码'" />
                 </el-form-item>
-                <el-form-item v-if="form.type !== 'redis'" :label="form.type === 'sqlite3' ? '数据库文件路径' : '数据库名称'">
-                    <el-input v-model="form.dbname" :placeholder="form.type === 'sqlite3' ? '请输入SQLite数据库文件路径' : '请输入连接数据库名称'" />
+                <el-form-item :label="form.type === 'sqlite3' ? '数据库文件路径' : form.type === 'redis' ? '数据库编号' : '数据库名称'">
+                    <el-input v-model="form.dbname" :placeholder="form.type === 'sqlite3' ? '请输入SQLite数据库文件路径' : form.type === 'redis' ? 'Redis数据库编号（0-15，默认0）' : '请输入连接数据库名称'" />
                 </el-form-item>
                 <el-form-item label="SSL模式" v-if="form.type === 'postgres'">
                     <el-input v-model="form.sslmode" placeholder="PostgreSQL需要填写此项" />
@@ -173,7 +173,6 @@ const handleTypeChange = (type) => {
     }
     if (type === 'redis') {
         form.value.username = '';
-        form.value.dbname = '';
     }
     if (type !== 'postgres') {
         form.value.sslmode = '';

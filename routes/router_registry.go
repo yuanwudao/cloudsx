@@ -144,6 +144,7 @@ func AdminMiddleware(db *gorm.DB) gin.HandlerFunc {
 		c.Next()
 	}
 }
+
 // visitor 访问者计数
 type visitor struct {
 	count  int

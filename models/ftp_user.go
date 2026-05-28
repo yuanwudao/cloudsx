@@ -272,7 +272,7 @@ func (u *FTPUser) UpdateUser(db *gorm.DB, user *FTPUser) error {
 		return errors.New("无效的用户对象或用户名为空")
 	}
 
-	result := db.Model(u).Where("username = ?", user.Username).Select("Username", "RootDir", "UploadPerm", "DownloadPerm", "DeletePerm", "Enabled", "MaxRate").Updates(user)
+	result := db.Model(u).Where("username = ?", user.Username).Select("Username", "RootDir", "UploadPerm", "DownloadPerm", "DeletePerm").Updates(user)
 
 	if result.RowsAffected == 0 {
 		return errors.New("未找到该用户或没有更新内容")
@@ -898,15 +898,8 @@ func GetActiveConnections() ([]FTPConnection, error) {
 
 	for _, line := range lines {
 		if !strings.Contains(line, ":21 ") && !strings.Contains(line, ":20 ") {
-			// 检查被动端口范围 30000-31000
-			matched := false
-			for port := 30000; port <= 31000; port += 1000 {
-				if strings.Contains(line, fmt.Sprintf(":%d ", port)) {
-					matched = true
-					break
-				}
-			}
-			if !matched {
+			// 仅匹配FTP服务进程的连接，而非固定端口范围
+			if !strings.Contains(line, "vsftpd") && !strings.Contains(line, "proftpd") && !strings.Contains(line, "pure-ftpd") {
 				continue
 			}
 		}
@@ -1213,7 +1206,7 @@ func WriteVsftpdConfig(content string) error {
 	// 备份原配置
 	backupPath := targetPath + ".bak." + time.Now().Format("20060102150405")
 	if data, err := os.ReadFile(targetPath); err == nil {
-		_ = os.WriteFile(backupPath, data, 0644)
+		_ = os.WriteFile(backupPath, data, 0600)
 	}
 
 	// 清理旧备份，只保留最新5个
@@ -1313,16 +1306,11 @@ func GetUserDiskUsage(db *gorm.DB) ([]FTPDiskUsage, error) {
 				}
 
 				ctx2, cancel2 := timeoutCtx(5 * time.Second)
-				cmd2 := exec.CommandContext(ctx2, "find", u.RootDir, "-type", "f")
+				cmd2 := exec.CommandContext(ctx2, "find", u.RootDir, "-type", "f", "-printf", ".")
 				output2, err := cmd2.Output()
 				cancel2()
 				if err == nil {
-					trimmed := strings.TrimSpace(string(output2))
-					if trimmed == "" {
-						usage.FileCount = 0
-					} else {
-						usage.FileCount = len(strings.Split(trimmed, "\n"))
-					}
+					usage.FileCount = len(output2)
 				}
 			}
 

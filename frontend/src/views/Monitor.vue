@@ -9,6 +9,7 @@
                     <el-button type="primary" size="small" @click="doSearch">查询</el-button>
                     <el-icon class="refresh" @click="doSearch" size="18"><Refresh /></el-icon>
                     <el-button size="small" @click="exportCSV" style="margin-left:10px">导出CSV</el-button>
+                    <el-button size="small" @click="openAlertConfig" style="margin-left:10px">告警设置</el-button>
                     <el-button :type="autoRefresh ? 'success' : 'info'" size="small" @click="toggleAutoRefresh" style="margin-left:10px">
                         {{ autoRefresh ? '自动刷新中' : '已暂停' }}
                     </el-button>
@@ -139,6 +140,26 @@
                 </el-table-column>
             </el-table>
         </template>
+        <el-dialog v-model="alertConfigVisible" title="告警设置" width="450px">
+            <el-form :model="alertConfig" label-width="120px" v-loading="alertConfigLoading">
+                <el-form-item label="CPU 阈值 (%)">
+                    <el-input-number v-model="alertConfig.cpu_threshold" :min="1" :max="100" :step="1" />
+                    <span class="threshold-hint">超过此值触发告警</span>
+                </el-form-item>
+                <el-form-item label="内存阈值 (%)">
+                    <el-input-number v-model="alertConfig.mem_threshold" :min="1" :max="100" :step="1" />
+                    <span class="threshold-hint">超过此值触发告警</span>
+                </el-form-item>
+                <el-form-item label="磁盘阈值 (%)">
+                    <el-input-number v-model="alertConfig.disk_threshold" :min="1" :max="100" :step="1" />
+                    <span class="threshold-hint">任一分区超过此值触发告警</span>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="alertConfigVisible = false">取消</el-button>
+                <el-button type="primary" @click="saveAlertConfig">保存</el-button>
+            </template>
+        </el-dialog>
     </el-card>
 </template>
 
@@ -148,6 +169,7 @@ import api from '@/utils/api.js';
 import utils from '@/utils/utils.js';
 import SelectDate from '@/components/select/SelectDate.vue';
 import { Refresh } from '@element-plus/icons-vue';
+import { ElMessage } from 'element-plus';
 import ECharts from '@/components/ECharts.vue';
 
 const COLLECT_INTERVAL = 5;
@@ -181,6 +203,13 @@ const netIFCharts = ref({});
 const systemInfo = ref(null);
 const topProcesses = ref([]);
 const alerts = ref([]);
+const alertConfigVisible = ref(false);
+const alertConfigLoading = ref(false);
+const alertConfig = ref({
+    cpu_threshold: 0,
+    mem_threshold: 0,
+    disk_threshold: 0
+});
 const loading = ref(true);
 const firstLoad = ref(true);
 const errorMsg = ref('');
@@ -284,7 +313,39 @@ const slideTimeWindow = () => {
 
 const fetchAlerts = () => {
     api.get('/api/monitor/alerts').then(res => { if (res) alerts.value = res; }).catch(() => {});
-}
+};
+
+const openAlertConfig = () => {
+    alertConfigVisible.value = true;
+    alertConfigLoading.value = true;
+    api.get('/api/monitor/alert_config').then(res => {
+        alertConfig.value = {
+            cpu_threshold: res.cpu_threshold || 0,
+            mem_threshold: res.mem_threshold || 0,
+            disk_threshold: res.disk_threshold || 0
+        };
+    }).catch(() => {
+        ElMessage.error('获取告警配置失败');
+    }).finally(() => {
+        alertConfigLoading.value = false;
+    });
+};
+
+const saveAlertConfig = () => {
+    alertConfigLoading.value = true;
+    api.post('/api/monitor/alert_config', {
+        cpu_threshold: alertConfig.value.cpu_threshold || 0,
+        mem_threshold: alertConfig.value.mem_threshold || 0,
+        disk_threshold: alertConfig.value.disk_threshold || 0
+    }).then(() => {
+        ElMessage.success('告警阈值已更新');
+        alertConfigVisible.value = false;
+    }).catch(() => {
+        ElMessage.error('保存告警配置失败');
+    }).finally(() => {
+        alertConfigLoading.value = false;
+    });
+};
 
 const scheduleRefresh = () => {
     timeoutId.value = setTimeout(() => {
@@ -463,4 +524,5 @@ onBeforeUnmount(() => {
 .refresh:hover { color: #409eff; }
 .title { font-size: 14px; line-height: 40px; font-weight: bold; }
 .row { margin-bottom: 20px; }
+.threshold-hint { margin-left: 10px; font-size: 12px; color: #909399; }
 </style>

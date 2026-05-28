@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 )
 
 //go:embed builtins/nginx-installer/*
@@ -72,7 +74,9 @@ func EnsureBuiltinNginxPlugin() error {
 }
 
 func isNginxRunning() bool {
-	cmd := exec.Command("systemctl", "is-active", "--quiet", "nginx")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "nginx")
 	return cmd.Run() == nil
 }
 

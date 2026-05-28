@@ -50,7 +50,6 @@ const routes = [
                 }
             },
             {
-            {
                 path: 'software',
                 name: 'Software',
                 component: () => import('@/views/Software.vue'),
@@ -59,6 +58,7 @@ const routes = [
                     title: '软件'
                 }
             },
+            {
                 path: 'docker',
                 name: 'Docker',
                 component: () => import('@/views/Docker.vue'),

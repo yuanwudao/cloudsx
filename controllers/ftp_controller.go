@@ -89,6 +89,10 @@ func (fc *FtpController) CreateUser(c *gin.Context) {
 // DeleteUser 删除FTP用户
 func (fc *FtpController) DeleteUser(c *gin.Context) {
 	name := c.Param("name")
+	if err := utils.ValidateCreate(name); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误"})
+		return
+	}
 
 	if err := (&models.FTPUser{}).DeleteUser(fc.db, name); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除用户失败"})
@@ -230,6 +234,11 @@ func (fc *FtpController) SetMaxRate(c *gin.Context) {
 		return
 	}
 
+	if *req.MaxRate < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "带宽限制不能为负数"})
+		return
+	}
+
 	if err := (&models.FTPUser{}).SetMaxRate(fc.db, req.Username, *req.MaxRate); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "设置带宽限制失败"})
 		return
@@ -297,6 +306,10 @@ func (fc *FtpController) BatchSetPermissions(c *gin.Context) {
 // GetUser 获取用户信息
 func (fc *FtpController) GetUser(c *gin.Context) {
 	name := c.Param("name")
+	if err := utils.ValidateCreate(name); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误"})
+		return
+	}
 
 	result, err := (&models.FTPUser{}).GetUser(fc.db, name)
 	if err != nil {

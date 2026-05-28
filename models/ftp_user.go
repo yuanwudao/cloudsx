@@ -31,6 +31,8 @@ import (
 
 const ftpEncryptionPrefix = "ftp:"
 
+var shellMetaChars = regexp.MustCompile(`[;&|$\x60\\<>]`)
+
 type FTPUser struct {
 	ID              uint           `gorm:"primaryKey" json:"id"`
 	Username        string         `gorm:"unique;not null" json:"username"`
@@ -180,12 +182,18 @@ func (u *FTPUser) UpdatePassword(db *gorm.DB, username, newPassword string) erro
 		"password_hash":     string(hashedPassword),
 		"encrypted_ftp_pwd": encryptedPwd,
 	})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("用户 %s 不存在", username)
+	}
 
 	if err := SyncFtpUsers(db); err != nil {
 		log.Printf("警告: 同步FTP用户失败，但用户更新成功: %v", err)
 	}
 
-	return result.Error
+	return nil
 }
 
 // SetEnabled 启用/禁用FTP用户
@@ -478,8 +486,6 @@ func validateVsftpdConfig(content string) error {
 		"chown_username":          true,
 	}
 
-	shellMetaChars := regexp.MustCompile(`[;&|$\x60\\<>]`)
-
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
@@ -586,7 +592,7 @@ func syncVSFTPDUsers(db *gorm.DB) error {
 		finalLines = append(finalLines, user.Username+":"+plainPwd)
 	}
 
-	if err := os.WriteFile(configPath, []byte(strings.Join(finalLines, "\n")+"\n"), 0644); err != nil {
+	if err := os.WriteFile(configPath, []byte(strings.Join(finalLines, "\n")+"\n"), 0600); err != nil {
 		return err
 	}
 
@@ -991,35 +997,72 @@ func parseXferlogLine(line string) *FTPTransferLog {
 	return entry
 }
 
-// GetTransferLogStats 获取传输日志统计
+// GetTransferLogStats 获取传输日志统计（流式读取，不加载全部日志到内存）
 func GetTransferLogStats() (map[string]interface{}, error) {
-	logs, err := GetTransferLogs(10000, 0, "")
-	if err != nil {
-		return nil, err
+	logPaths := []string{
+		"/var/log/xferlog",
+		"/var/log/vsftpd.log",
+		"/var/log/vsftpd/vsftpd.log",
 	}
 
-	stats := map[string]interface{}{
-		"total_transfers": len(logs),
+	for _, logPath := range logPaths {
+		stats, err := countTransferLogStats(logPath)
+		if err == nil && stats["total_transfers"].(int) > 0 {
+			return stats, nil
+		}
+	}
+
+	return map[string]interface{}{
+		"total_transfers": 0,
 		"total_upload":    0,
 		"total_download":  0,
 		"total_bytes":     int64(0),
-	}
+	}, nil
+}
 
-	var uploadCount, downloadCount int
+// countTransferLogStats 流式统计传输日志，避免全量加载
+func countTransferLogStats(logPath string) (map[string]interface{}, error) {
+	file, err := os.Open(logPath)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	var totalTransfers, uploadCount, downloadCount int
 	var totalBytes int64
-	for _, l := range logs {
-		totalBytes += l.FileSize
-		if l.Direction == "upload" {
+
+	scanner := bufio.NewScanner(file)
+	buf := make([]byte, 0, 64*1024)
+	scanner.Buffer(buf, 1024*1024)
+
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			continue
+		}
+		entry := parseXferlogLine(line)
+		if entry == nil {
+			continue
+		}
+		totalTransfers++
+		totalBytes += entry.FileSize
+		if entry.Direction == "upload" {
 			uploadCount++
 		} else {
 			downloadCount++
 		}
 	}
-	stats["total_upload"] = uploadCount
-	stats["total_download"] = downloadCount
-	stats["total_bytes"] = totalBytes
 
-	return stats, nil
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+
+	return map[string]interface{}{
+		"total_transfers": totalTransfers,
+		"total_upload":    uploadCount,
+		"total_download":  downloadCount,
+		"total_bytes":     totalBytes,
+	}, nil
 }
 
 // ========== FTP 配置编辑 ==========

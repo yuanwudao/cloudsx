@@ -511,7 +511,17 @@ func runScript(id, script string) error {
 	cmd.Env = append(os.Environ(), envVars...)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
-	return cmd.Run()
+	err = cmd.Run()
+	if err != nil {
+		logFile.Close()
+		logContent, _ := os.ReadFile(filepath.Join(logsDir, logName))
+		output := strings.TrimSpace(string(logContent))
+		if output != "" {
+			return fmt.Errorf("%s\n日志:\n%s", err.Error(), output)
+		}
+		return err
+	}
+	return nil
 }
 
 func buildEnvVars(id string) []string {

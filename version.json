@@ -1,10 +1,10 @@
 {
-    "version": "0.15.26",
-    "changelog": "修复插件启动逻辑，优化侧边栏IP栏布局",
+    "version": "0.15.27",
+    "changelog": "修复FTP插件启动失败，实现Docker容器操作按钮，改进插件错误信息",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.26-linux-amd64.tar.gz",
-            "hash": "3bdd2fba96edc2dc828c8d745627bce4be5686494159d34480c885309563e00f"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.27-linux-amd64.tar.gz",
+            "hash": "679aa591d66592bdd99dd78a04e470c26a48cd38f0c387476eb93f3dbf54800a"
         }
     }
 }

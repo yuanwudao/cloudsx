@@ -59,15 +59,39 @@ const importLoading = ref(false);
 const importForm = ref({ path: '', image: '' });
 
 const stop = id => {
-
+    stopLoading.value = true;
+    api.post('/api/docker/container/stop/' + id).then(() => {
+        ElMessage.success('容器已停止');
+        getData();
+    }).finally(() => {
+        stopLoading.value = false;
+    });
 }
 
 const del = id => {
-
+    ElMessageBox.confirm('确定要删除该容器吗？', '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning',
+    }).then(() => {
+        delLoading.value = true;
+        api.delete('/api/docker/container/' + id + '?force=true').then(() => {
+            ElMessage.success('容器已删除');
+            getData();
+        }).finally(() => {
+            delLoading.value = false;
+        });
+    }).catch(() => {});
 }
 
 const start = id => {
-
+    startLoading.value = true;
+    api.post('/api/docker/container/start/' + id).then(() => {
+        ElMessage.success('容器已启动');
+        getData();
+    }).finally(() => {
+        startLoading.value = false;
+    });
 }
 
 const add = () => {

@@ -144,20 +144,22 @@ func isEncryptedPassword(s string) bool {
 }
 
 // getEncryptionKey 返回 AES-256 加密密钥，优先使用独立的 EncryptionKey，兼容旧的 Salt 派生方式
-func getEncryptionKey() []byte {
+func getEncryptionKey() ([]byte, error) {
 	cfg := config.Get()
 	if cfg == nil {
-		log.Println("警告: 配置未初始化，加密密钥不可用")
-		return make([]byte, 32)
+		return nil, errors.New("配置未初始化，加密密钥不可用")
 	}
 	if cfg.EncryptionKey != "" {
 		key, err := hex.DecodeString(cfg.EncryptionKey)
 		if err == nil && len(key) == 32 {
-			return key
+			return key, nil
 		}
 	}
+	if cfg.Salt == "" {
+		return nil, errors.New("Salt 未配置，无法派生加密密钥")
+	}
 	h := sha256.Sum256([]byte(cfg.Salt))
-	return h[:]
+	return h[:], nil
 }
 
 // escapeDSNUser 对DSN中的用户名/密码进行转义，防止@和:等特殊字符破坏DSN结构
@@ -167,7 +169,10 @@ func escapeDSNUser(s string) string {
 
 // encryptDBPassword 加密密码（AES-256-GCM）
 func encryptDBPassword(plaintext string) (string, error) {
-	key := getEncryptionKey()
+	key, err := getEncryptionKey()
+	if err != nil {
+		return "", fmt.Errorf("获取加密密钥失败: %w", err)
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", fmt.Errorf("创建加密器失败: %v", err)
@@ -198,7 +203,10 @@ func decryptDBPassword(encrypted string) (string, error) {
 		return "", fmt.Errorf("base64解码失败: %v", err)
 	}
 
-	key := getEncryptionKey()
+	key, err := getEncryptionKey()
+	if err != nil {
+		return "", fmt.Errorf("获取加密密钥失败: %w", err)
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", fmt.Errorf("创建解密器失败: %v", err)

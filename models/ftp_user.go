@@ -38,6 +38,22 @@ var (
 
 	ftpUsernameRegex = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
+	// 文件路径类型的 vsftpd 指令，需要额外校验路径安全性
+	filePathDirectives = map[string]bool{
+		"rsa_cert_file":        true,
+		"rsa_private_key_file": true,
+		"dsa_cert_file":        true,
+		"dsa_private_key_file": true,
+		"chroot_list_file":     true,
+		"userlist_file":        true,
+		"user_config_dir":      true,
+		"banner_file":          true,
+		"vsftpd_log_file":      true,
+		"xferlog_file":         true,
+		"local_root":           true,
+		"anon_root":            true,
+	}
+
 	allowedVsftpdDirectives = map[string]bool{
 		"listen":                    true,
 		"listen_ipv6":               true,
@@ -222,6 +238,9 @@ func (u *FTPUser) CreateUser(db *gorm.DB, username, password, rootDir string) (*
 // DeleteUser 删除FTP用户
 func (u *FTPUser) DeleteUser(db *gorm.DB, username string) error {
 	result := db.Where("username = ?", username).Delete(u)
+	if result.Error != nil {
+		return result.Error
+	}
 	if result.RowsAffected == 0 {
 		return fmt.Errorf("用户 %s 不存在", username)
 	}
@@ -230,7 +249,7 @@ func (u *FTPUser) DeleteUser(db *gorm.DB, username string) error {
 		log.Printf("警告: 同步FTP用户失败，但用户删除成功: %v", err)
 	}
 
-	return result.Error
+	return nil
 }
 
 // DeleteUsers 批量删除FTP用户
@@ -429,7 +448,10 @@ func CheckPasswordHash(password, hash string) bool {
 
 // encryptFTPPassword 使用AES-256-GCM加密FTP明文密码
 func encryptFTPPassword(plaintext string) (string, error) {
-	key := getEncryptionKey()
+	key, err := getEncryptionKey()
+	if err != nil {
+		return "", fmt.Errorf("获取加密密钥失败: %w", err)
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", fmt.Errorf("创建加密器失败: %v", err)
@@ -460,7 +482,10 @@ func decryptFTPPassword(encrypted string) (string, error) {
 		return "", fmt.Errorf("base64解码失败: %v", err)
 	}
 
-	key := getEncryptionKey()
+	key, err := getEncryptionKey()
+	if err != nil {
+		return "", fmt.Errorf("获取加密密钥失败: %w", err)
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", fmt.Errorf("创建解密器失败: %v", err)
@@ -509,6 +534,16 @@ func validateVsftpdConfig(content string) error {
 			value := strings.TrimSpace(parts[1])
 			if shellMetaChars.MatchString(value) {
 				return fmt.Errorf("第%d行: 配置值包含不安全字符 '%s'", i+1, directive)
+			}
+			// 文件路径指令额外校验：禁止指向系统敏感目录
+			if filePathDirectives[directive] {
+				cleanPath := filepath.Clean(value)
+				sensitivePaths := []string{"/etc/passwd", "/etc/shadow", "/etc/gshadow", "/etc/ssh", "/root/.ssh", "/proc", "/sys"}
+				for _, sp := range sensitivePaths {
+					if cleanPath == sp || strings.HasPrefix(cleanPath, sp+"/") {
+						return fmt.Errorf("第%d行: 路径指向系统敏感位置", i+1)
+					}
+				}
 			}
 		}
 	}
@@ -647,7 +682,7 @@ func syncVSFTPDUsers(db *gorm.DB) error {
 		}
 
 		userCfgPath := filepath.Join(userConfigDir, user.Username)
-		if err := os.WriteFile(userCfgPath, []byte(strings.Join(cfgLines, "\n")+"\n"), 0644); err != nil {
+		if err := os.WriteFile(userCfgPath, []byte(strings.Join(cfgLines, "\n")+"\n"), 0600); err != nil {
 			log.Printf("警告: 写入用户 %s 配置失败: %v", user.Username, err)
 		}
 	}
@@ -658,9 +693,17 @@ func syncVSFTPDUsers(db *gorm.DB) error {
 // syncProFTPDUsers 同步 ProFTPD 用户
 // 注意: ProFTPD 通常使用 SQL 后端存储用户，此函数为简单文件解析实现
 func syncProFTPDUsers(db *gorm.DB) error {
-	file, err := os.Open("/etc/proftpd/sql.conf")
-	if err != nil {
-		return err
+	proftpdPaths := []string{"/etc/proftpd/sql.conf", "/etc/proftpd/proftpd.conf", "/usr/local/etc/proftpd/sql.conf"}
+	var file *os.File
+	for _, path := range proftpdPaths {
+		f, err := os.Open(path)
+		if err == nil {
+			file = f
+			break
+		}
+	}
+	if file == nil {
+		return fmt.Errorf("未找到ProFTPD配置文件")
 	}
 	defer file.Close()
 
@@ -678,6 +721,14 @@ func syncProFTPDUsers(db *gorm.DB) error {
 		} else if strings.HasPrefix(line, "</User>") {
 			inUserSection = false
 			if username != "" && password != "" && ftpUsernameRegex.MatchString(username) {
+				// 跳过已哈希的密码，无法还原明文
+				if isHashedPassword(password) {
+					log.Printf("警告: ProFTPD用户 %s 的密码已是哈希格式，跳过同步", username)
+					username = ""
+					password = ""
+					continue
+				}
+
 				user, err := (&FTPUser{}).GetUser(db, username)
 				if err != nil && err != gorm.ErrRecordNotFound {
 					return err
@@ -750,6 +801,12 @@ func syncPureFTPDUsers(db *gorm.DB) error {
 				continue
 			}
 
+			// 跳过已哈希的密码，无法还原明文
+			if isHashedPassword(password) {
+				log.Printf("警告: Pure-FTPd用户 %s 的密码已是哈希格式，跳过同步", username)
+				continue
+			}
+
 			user, err := (&FTPUser{}).GetUser(db, username)
 			if err != nil && err != gorm.ErrRecordNotFound {
 				return err
@@ -774,6 +831,35 @@ func syncPureFTPDUsers(db *gorm.DB) error {
 	}
 
 	return nil
+}
+
+// isHashedPassword 检测字符串是否为常见的密码哈希格式
+func isHashedPassword(s string) bool {
+	// bcrypt: $2a$, $2b$, $2y$
+	if strings.HasPrefix(s, "$2a$") || strings.HasPrefix(s, "$2b$") || strings.HasPrefix(s, "$2y$") {
+		return true
+	}
+	// MD5-crypt: $1$
+	if strings.HasPrefix(s, "$1$") {
+		return true
+	}
+	// SHA-256-crypt: $5$
+	if strings.HasPrefix(s, "$5$") {
+		return true
+	}
+	// SHA-512-crypt: $6$
+	if strings.HasPrefix(s, "$6$") {
+		return true
+	}
+	// APR1: $apr1$
+	if strings.HasPrefix(s, "$apr1$") {
+		return true
+	}
+	// {SHA} or {SSHA} LDAP format
+	if strings.HasPrefix(s, "{SHA}") || strings.HasPrefix(s, "{SSHA}") {
+		return true
+	}
+	return false
 }
 
 // ========== FTP 活跃连接 ==========
@@ -856,15 +942,6 @@ func GetActiveConnections() ([]FTPConnection, error) {
 	return connections, nil
 }
 
-// GetConnectionCount 获取FTP活跃连接数
-func GetConnectionCount() (int, error) {
-	conns, err := GetActiveConnections()
-	if err != nil {
-		return 0, err
-	}
-	return len(conns), nil
-}
-
 // ========== FTP 传输日志 ==========
 
 // FTPTransferLog 表示一条FTP传输日志
@@ -916,7 +993,7 @@ func GetTransferLogs(limit, offset int, username string) ([]FTPTransferLog, erro
 	return logs, nil
 }
 
-// parseTransferLog 解析传输日志文件（从末尾反向读取，减少内存占用）
+// parseTransferLog 解析传输日志文件（顺序读取，按时间倒序返回最新 limit 条）
 func parseTransferLog(logPath string, limit int, username string) ([]FTPTransferLog, error) {
 	file, err := os.Open(logPath)
 	if err != nil {
@@ -1030,8 +1107,10 @@ func GetTransferLogStats() (map[string]interface{}, error) {
 
 	for _, logPath := range logPaths {
 		stats, err := countTransferLogStats(logPath)
-		if err == nil && stats["total_transfers"].(int) > 0 {
-			return stats, nil
+		if err == nil {
+			if total, ok := stats["total_transfers"].(int); ok && total > 0 {
+				return stats, nil
+			}
 		}
 	}
 
@@ -1140,7 +1219,7 @@ func WriteVsftpdConfig(content string) error {
 	// 清理旧备份，只保留最新5个
 	cleanOldBackups(targetPath)
 
-	return os.WriteFile(targetPath, []byte(content), 0644)
+	return os.WriteFile(targetPath, []byte(content), 0600)
 }
 
 // cleanOldBackups 清理旧的配置备份文件，只保留最新的 maxBackups 个
@@ -1157,8 +1236,12 @@ func cleanOldBackups(configPath string) {
 
 	var backups []os.DirEntry
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), prefix) {
-			backups = append(backups, entry)
+		name := entry.Name()
+		if strings.HasPrefix(name, prefix) && !entry.IsDir() && len(name) == len(prefix)+14 {
+			suffix := name[len(prefix):]
+			if _, err := strconv.ParseInt(suffix, 10, 64); err == nil {
+				backups = append(backups, entry)
+			}
 		}
 	}
 

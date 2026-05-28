@@ -16,9 +16,27 @@ import (
 
 // validatePasswordStrength 校验密码强度
 func validatePasswordStrength(password string) error {
-	if len(password) < 6 {
-		return errors.New("密码长度不能少于6个字符")
+	if len(password) < 8 {
+		return errors.New("密码长度不能少于8个字符")
 	}
+
+	var hasLetter, hasDigit bool
+	for _, c := range password {
+		switch {
+		case (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'):
+			hasLetter = true
+		case c >= '0' && c <= '9':
+			hasDigit = true
+		}
+	}
+
+	if !hasLetter {
+		return errors.New("密码必须包含至少一个字母")
+	}
+	if !hasDigit {
+		return errors.New("密码必须包含至少一个数字")
+	}
+
 	return nil
 }
 
@@ -114,6 +132,18 @@ func (fc *FtpController) BatchDeleteUsers(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
 		return
+	}
+
+	if len(req.Usernames) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "单次批量操作不能超过100个用户"})
+		return
+	}
+
+	for _, name := range req.Usernames {
+		if err := utils.ValidateCreate(name); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误: " + name})
+			return
+		}
 	}
 
 	count, err := (&models.FTPUser{}).DeleteUsers(fc.db, req.Usernames)
@@ -262,6 +292,18 @@ func (fc *FtpController) BatchSetEnabled(c *gin.Context) {
 		return
 	}
 
+	if len(req.Usernames) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "单次批量操作不能超过100个用户"})
+		return
+	}
+
+	for _, name := range req.Usernames {
+		if err := utils.ValidateCreate(name); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误: " + name})
+			return
+		}
+	}
+
 	count, err := (&models.FTPUser{}).BatchSetEnabled(fc.db, req.Usernames, *req.Enabled)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "批量设置状态失败"})
@@ -290,6 +332,18 @@ func (fc *FtpController) BatchSetPermissions(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
 		return
+	}
+
+	if len(req.Usernames) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "单次批量操作不能超过100个用户"})
+		return
+	}
+
+	for _, name := range req.Usernames {
+		if err := utils.ValidateCreate(name); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误: " + name})
+			return
+		}
 	}
 
 	count, err := (&models.FTPUser{}).BatchSetPermissions(fc.db, req.Usernames, *req.Upload, *req.Download, *req.Delete)
@@ -373,8 +427,9 @@ func (fc *FtpController) Authenticate(c *gin.Context) {
 
 	result, err := (&models.FTPUser{}).Authenticate(fc.db, req.Username, req.Password)
 	if err != nil {
-		utils.WriteAuditLog(fc.db, c, fmt.Sprintf("FTP用户认证失败: %s (用户不存在或系统错误)", req.Username))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "验证失败"})
+		// 不区分用户不存在和系统错误，防止用户枚举
+		utils.WriteAuditLog(fc.db, c, fmt.Sprintf("FTP用户认证失败: %s", req.Username))
+		c.JSON(http.StatusOK, gin.H{"result": false})
 		return
 	}
 
@@ -384,9 +439,7 @@ func (fc *FtpController) Authenticate(c *gin.Context) {
 		utils.WriteAuditLog(fc.db, c, "FTP用户认证失败: "+req.Username+" (密码错误或已禁用)")
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"result": result,
-	})
+	c.JSON(http.StatusOK, gin.H{"result": result})
 }
 
 // DetectFTPServer 检测本机是否开启FTP服务

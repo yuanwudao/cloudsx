@@ -44,7 +44,7 @@ func InitRoutes(engine *gin.Engine, db *gorm.DB, monitorModel *models.MonitorMod
 		SetupPluginRouter(apiGroup, pluginCtrl)
 		SetupAccountRouter(apiGroup, accountCtrl)
 		SetupConfigRouter(apiGroup, configCtrl)
-		SetupFtpRouter(apiGroup, ftpCtrl)
+		SetupFtpRouter(apiGroup, db, ftpCtrl)
 		SetupCrontabRouter(apiGroup, crontabCtrl)
 		SetupWebRouter(apiGroup, webCtrl)
 		SetupWSRouter(apiGroup, wsCtrl)
@@ -118,6 +118,32 @@ func AuthMiddleware() gin.HandlerFunc {
 	}
 }
 
+// AdminMiddleware 管理员权限中间件，仅允许 IsAdmin=true 的用户访问
+func AdminMiddleware(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, exists := c.Get("user_id")
+		if !exists {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "未认证"})
+			c.Abort()
+			return
+		}
+
+		var user models.User
+		if err := db.First(&user, userID).Error; err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "用户不存在"})
+			c.Abort()
+			return
+		}
+
+		if !user.IsAdmin {
+			c.JSON(http.StatusForbidden, gin.H{"error": "需要管理员权限"})
+			c.Abort()
+			return
+		}
+
+		c.Next()
+	}
+}
 // visitor 访问者计数
 type visitor struct {
 	count  int

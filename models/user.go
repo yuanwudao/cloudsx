@@ -28,6 +28,7 @@ type User struct {
 	ID             uint           `gorm:"primaryKey;autoIncrement;type:integer" json:"id"`
 	Name           string         `gorm:"type:varchar(255);default:''" json:"name"`
 	Password       string         `gorm:"type:varchar(255);default:''" json:"password"`
+	IsAdmin        bool           `gorm:"default:true" json:"is_admin"`
 	LastLoginAt    *time.Time     `json:"last_login_at"`
 	LastLoginIP    string         `gorm:"type:varchar(45);default:''" json:"last_login_ip"`
 	FailedAttempts int            `gorm:"default:0" json:"-"`

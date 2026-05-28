@@ -4,10 +4,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
 	"github.com/nabin13862715183/cloudsx/controllers"
 )
 
-func SetupFtpRouter(r *gin.RouterGroup, controller *controllers.FtpController) {
+func SetupFtpRouter(r *gin.RouterGroup, db *gorm.DB, controller *controllers.FtpController) {
 	ftpGroup := r.Group("/ftp")
 	ftpGroup.Use(AuthMiddleware())
 	{
@@ -38,10 +40,10 @@ func SetupFtpRouter(r *gin.RouterGroup, controller *controllers.FtpController) {
 		ftpGroup.GET("/logs", controller.GetTransferLogs)
 		ftpGroup.GET("/logs/stats", controller.GetTransferLogStats)
 
-		// 配置编辑
+		// 配置编辑（仅管理员）
 		ftpGroup.GET("/config", controller.ReadVsftpdConfig)
-		ftpGroup.PUT("/config", RateLimiter(10, time.Minute), controller.WriteVsftpdConfig)
-		ftpGroup.POST("/config/restart", RateLimiter(5, time.Minute), controller.RestartVsftpd)
+		ftpGroup.PUT("/config", AdminMiddleware(db), RateLimiter(10, time.Minute), controller.WriteVsftpdConfig)
+		ftpGroup.POST("/config/restart", AdminMiddleware(db), RateLimiter(5, time.Minute), controller.RestartVsftpd)
 
 		// 磁盘使用
 		ftpGroup.GET("/disk-usage", controller.GetUserDiskUsage)

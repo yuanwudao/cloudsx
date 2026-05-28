@@ -1,10 +1,10 @@
 {
-    "version": "0.15.36",
-    "changelog": "修复HTTP下Cookie被浏览器拒绝导致无法登录的问题：移除js-cookie，改用原生document.cookie，HTTP下不设secure/sameSite属性",
+    "version": "0.15.37",
+    "changelog": "密码最小长度从8位改为6位，前端增加密码要求提示，修复错误信息不显示的问题",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.36-linux-amd64.tar.gz",
-            "hash": "487e2c8f550b33e20d9cf880d7a80381b6690dcfdf5331be0d68b9871cc9f8b5"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.37-linux-amd64.tar.gz",
+            "hash": "a0330e7abaff894a8bce4204210c19e7431927c165cc22da6b33202533fe9772"
         }
     }
 }

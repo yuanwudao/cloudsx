@@ -23,7 +23,7 @@ func NewUserController(db *gorm.DB) *UserController {
 
 type CreateUserRequest struct {
 	Name     string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required,min=8"`
+	Password string `json:"password" binding:"required,min=6"`
 }
 
 type LoginRequest struct {
@@ -64,7 +64,7 @@ func (uc *UserController) CreateUser(c *gin.Context) {
 
 type UpdateUserRequest struct {
 	Name     string `json:"username"`
-	Password string `json:"password" binding:"omitempty,min=8"`
+	Password string `json:"password" binding:"omitempty,min=6"`
 	Unlock   bool   `json:"unlock"`
 }
 

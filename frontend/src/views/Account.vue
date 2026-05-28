@@ -108,7 +108,7 @@
                     <el-input v-model="formAdmin.username" placeholder="仅支持英文名称和数字" @input="handleInput" />
                 </el-form-item>
                 <el-form-item label="登录密码" required>
-                    <el-input v-model="formAdmin.password" type="password" show-password />
+                    <el-input v-model="formAdmin.password" type="password" show-password placeholder="至少6位，需含大写、小写、数字、特殊字符中至少三种" />
                 </el-form-item>
                 <el-form-item label="确认密码" required>
                     <el-input v-model="formAdmin.confirmPassword" type="password" show-password />
@@ -127,7 +127,7 @@
                     <el-input v-model="formAdmin.username" placeholder="仅支持英文名称和数字" @input="handleInput" />
                 </el-form-item>
                 <el-form-item label="新密码">
-                    <el-input v-model="formAdmin.password" type="password" show-password placeholder="留空则不修改密码" />
+                    <el-input v-model="formAdmin.password" type="password" show-password placeholder="留空则不修改密码，填写则至少6位" />
                 </el-form-item>
                 <el-form-item v-if="formAdmin.password" label="确认新密码">
                     <el-input v-model="formAdmin.confirmPassword" type="password" show-password />
@@ -151,7 +151,7 @@
                     <el-input v-model="formChangePassword.old_password" type="password" show-password />
                 </el-form-item>
                 <el-form-item label="新密码" required>
-                    <el-input v-model="formChangePassword.new_password" type="password" show-password />
+                    <el-input v-model="formChangePassword.new_password" type="password" show-password placeholder="至少6位，需含大写、小写、数字、特殊字符中至少三种" />
                 </el-form-item>
                 <el-form-item label="确认新密码" required>
                     <el-input v-model="formChangePassword.confirm_password" type="password" show-password />
@@ -402,6 +402,10 @@ const adminCreateSubmit = () => {
         ElMessage.warning('请填写用户名和密码');
         return;
     }
+    if (formAdmin.value.password.length < 6) {
+        ElMessage.warning('密码长度不能少于6位');
+        return;
+    }
     if (formAdmin.value.password !== formAdmin.value.confirmPassword) {
         ElMessage.warning('两次输入的密码不一致');
         return;
@@ -414,7 +418,10 @@ const adminCreateSubmit = () => {
         ElMessage.success('添加成功');
         adminCreateVisible.value = false;
         getList();
-    }).catch(() => {}).finally(() => {
+    }).catch((err) => {
+        const msg = err?.response?.data?.error || err?.message || '创建失败';
+        ElMessage.error(msg);
+    }).finally(() => {
         adminCreateLoading.value = false;
     });
 };
@@ -452,7 +459,10 @@ const adminUpdateSubmit = () => {
         ElMessage.success('修改成功');
         adminUpdateVisible.value = false;
         getList();
-    }).catch(() => {}).finally(() => {
+    }).catch((err) => {
+        const msg = err?.response?.data?.error || err?.message || '修改失败';
+        ElMessage.error(msg);
+    }).finally(() => {
         adminUpdateLoading.value = false;
     });
 };
@@ -466,7 +476,10 @@ const deleteAdmin = row => {
         api.delete('/api/user/' + row.id).then(() => {
             ElMessage.success('删除成功');
             getList();
-        }).catch(() => {});
+        }).catch((err) => {
+            const msg = err?.response?.data?.error || err?.message || '删除失败';
+            ElMessage.error(msg);
+        });
     });
 };
 
@@ -493,7 +506,10 @@ const changePasswordSubmit = () => {
     }).then(() => {
         ElMessage.success('密码修改成功');
         changePasswordVisible.value = false;
-    }).catch(() => {}).finally(() => {
+    }).catch((err) => {
+        const msg = err?.response?.data?.error || err?.message || '修改失败';
+        ElMessage.error(msg);
+    }).finally(() => {
         changePasswordLoading.value = false;
     });
 };

@@ -149,8 +149,8 @@ func verifyPassword(password, salt, storedHash string) (bool, string) {
 }
 
 func validatePasswordStrength(password string) error {
-	if len(password) < 8 {
-		return errors.New("密码长度不能少于8个字符")
+	if len(password) < 6 {
+		return errors.New("密码长度不能少于6个字符")
 	}
 
 	var hasUpper, hasLower, hasDigit, hasSpecial bool

@@ -4,7 +4,7 @@
     "platforms": {
         "linux-amd64": {
             "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.27-linux-amd64.tar.gz",
-            "hash": "679aa591d66592bdd99dd78a04e470c26a48cd38f0c387476eb93f3dbf54800a"
+            "hash": "3c3452bf9552208251a1d4d8cc62bb553946123d923cb74b144b58db1d5a1a40"
         }
     }
 }

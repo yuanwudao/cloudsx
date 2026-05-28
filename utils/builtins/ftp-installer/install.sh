@@ -1,9 +1,6 @@
 #!/bin/bash
 set -e
-if command -v vsftpd &>/dev/null; then
-    echo "vsftpd 已安装"
-    exit 0
-fi
+
 echo "正在安装 vsftpd..."
 if command -v apt-get &>/dev/null; then
     apt-get update && apt-get install -y vsftpd

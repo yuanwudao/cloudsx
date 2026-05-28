@@ -410,6 +410,9 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的offset（必须为数字）"})
 		return
 	}
+	if offset < 0 {
+		offset = 0
+	}
 
 	limitStr := c.Query("limit")
 	if limitStr == "" {
@@ -420,6 +423,9 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的limit（必须为数字）"})
 		return
+	}
+	if limit < 1 {
+		limit = 30
 	}
 	if limit > 500 {
 		limit = 500
@@ -514,6 +520,10 @@ func (fc *FtpController) GetTransferLogs(c *gin.Context) {
 	limitStr := c.DefaultQuery("limit", "100")
 	limit, err := strconv.Atoi(limitStr)
 	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的limit（必须为数字）"})
+		return
+	}
+	if limit < 1 {
 		limit = 100
 	}
 	if limit > 500 {
@@ -523,6 +533,10 @@ func (fc *FtpController) GetTransferLogs(c *gin.Context) {
 	offsetStr := c.DefaultQuery("offset", "0")
 	offset, err := strconv.Atoi(offsetStr)
 	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的offset（必须为数字）"})
+		return
+	}
+	if offset < 0 {
 		offset = 0
 	}
 

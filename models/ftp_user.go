@@ -684,6 +684,10 @@ func syncVSFTPDUsers(db *gorm.DB) error {
 			}
 		}
 
+		if user.RootDir != "" {
+			cfgLines = append(cfgLines, fmt.Sprintf("local_root=%s", user.RootDir))
+		}
+
 		// 权限控制：write_enable 控制上传/删除，download_enable 控制下载
 		if user.UploadPerm || user.DeletePerm {
 			cfgLines = append(cfgLines, "write_enable=YES")
@@ -1133,9 +1137,7 @@ func GetTransferLogStats() (map[string]interface{}, error) {
 	for _, logPath := range logPaths {
 		stats, err := countTransferLogStats(logPath)
 		if err == nil {
-			if total, ok := stats["total_transfers"].(int); ok && total > 0 {
-				return stats, nil
-			}
+			return stats, nil
 		}
 	}
 

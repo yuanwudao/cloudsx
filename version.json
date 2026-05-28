@@ -1,10 +1,10 @@
 {
-    "version": "0.15.22",
+    "version": "0.15.23",
     "changelog": "修复内置插件初始化逻辑，新增软件管理页面和监控告警配置",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.22-linux-amd64.tar.gz",
-            "hash": "64c39a9afc8d2daf782bfc73bafab8d6b482d91aa89d094650229ff695d7323c"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.23-linux-amd64.tar.gz",
+            "hash": "474de775f5d7c70152601e21bd9be7405873ea90302587d434ea54264256613e"
         }
     }
 }

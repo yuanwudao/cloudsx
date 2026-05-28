@@ -1,10 +1,10 @@
 {
-    "version": "0.15.31",
-    "changelog": "Poste.io镜像拉取增加国内镜像源",
+    "version": "0.15.32",
+    "changelog": "Poste.io增加国内镜像源，插件配置标签宽度调整",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.31-linux-amd64.tar.gz",
-            "hash": "4973a9374be1176753857dbcf1154978c447b4ac06ea166ea17563addc4335b4"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.32-linux-amd64.tar.gz",
+            "hash": "acf8c54ee9d9627b3ea13e32e7ef31e9cdb1fb97841ef395f4f4fbc4726c5a1b"
         }
     }
 }

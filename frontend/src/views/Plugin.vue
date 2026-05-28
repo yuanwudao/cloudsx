@@ -50,7 +50,7 @@
         </el-dialog>
 
         <el-dialog v-model="configDialog" :title="'配置 - ' + configName" width="500px">
-            <el-form label-width="120px">
+            <el-form label-width="140px">
                 <el-form-item v-for="field in configFields" :key="field.key" :label="field.label">
                     <el-input v-if="field.type === 'string'" v-model="configData[field.key]" />
                     <el-input-number v-else-if="field.type === 'number'" v-model="configData[field.key]" />

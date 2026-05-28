@@ -1,10 +1,10 @@
 {
-    "version": "0.15.39",
-    "changelog": "Docker启动时自动修复iptables链缺失问题，解决容器启动报No chain/target/match by that name错误",
+    "version": "0.15.40",
+    "changelog": "修复FTP模块审计问题：传输日志统计逻辑、分页参数校验、vsftpd用户目录配置、默认分页限制统一",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.39-linux-amd64.tar.gz",
-            "hash": "2244216d5c633abb3b373adb74df80d78f58dbfde471398e9e2f1327ff89abf0"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.40-linux-amd64.tar.gz",
+            "hash": "f269751b9fd0d7570b2ea5f80fad4c342f4c202cb54fe74576f58709669ea74f"
         }
     }
 }

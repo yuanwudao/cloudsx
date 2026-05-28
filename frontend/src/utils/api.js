@@ -82,7 +82,7 @@ const handleTokenRefreshAndRetry = async (instance, requestConfig, resolve, reje
     }
 };
 
-const doRequest = (method, url, params) => {
+const doRequest = (method, url, params, timeout) => {
     if (!params) {
         params = {};
     }
@@ -91,7 +91,7 @@ const doRequest = (method, url, params) => {
 
     const instance = axios.create({
         baseURL: getBaseUrl(),
-        timeout: 30000,
+        timeout: timeout || 30000,
         withCredentials: true,
     })
 
@@ -167,9 +167,9 @@ const doDownload = (url) => {
 }
 
 export default {
-    get: (url, params) => doRequest('get', url, params),
-    post: (url, params) => doRequest('post', url, params),
-    put: (url, params) => doRequest('put', url, params),
-    delete: (url, params) => doRequest('delete', url, params),
+    get: (url, params, timeout) => doRequest('get', url, params, timeout),
+    post: (url, params, timeout) => doRequest('post', url, params, timeout),
+    put: (url, params, timeout) => doRequest('put', url, params, timeout),
+    delete: (url, params, timeout) => doRequest('delete', url, params, timeout),
     download: (url) => doDownload(url)
 }

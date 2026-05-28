@@ -164,7 +164,7 @@ const onLogFileChange = () => {
 const doStart = (plugin) => {
     actionLoading[plugin.id] = true;
     openLogsAndSelect(plugin.id, plugin.name, 'start.log');
-    api.post('/api/plugin/start/' + plugin.id).then(() => {
+    api.post('/api/plugin/start/' + plugin.id, null, 600000).then(() => {
         ElMessage.success('启动成功');
         loadPlugins();
         stopLogRefresh();
@@ -180,7 +180,7 @@ const doStart = (plugin) => {
 const doStop = (plugin) => {
     actionLoading[plugin.id] = true;
     openLogsAndSelect(plugin.id, plugin.name, 'stop.log');
-    api.post('/api/plugin/stop/' + plugin.id).then(() => {
+    api.post('/api/plugin/stop/' + plugin.id, null, 600000).then(() => {
         ElMessage.success('停止成功');
         loadPlugins();
         stopLogRefresh();
@@ -196,7 +196,7 @@ const doStop = (plugin) => {
 const doRestart = (plugin) => {
     actionLoading[plugin.id] = true;
     openLogsAndSelect(plugin.id, plugin.name, 'restart.log');
-    api.post('/api/plugin/restart/' + plugin.id).then(() => {
+    api.post('/api/plugin/restart/' + plugin.id, null, 600000).then(() => {
         ElMessage.success('重启成功');
         loadPlugins();
         stopLogRefresh();
@@ -213,7 +213,7 @@ const doUninstall = (plugin) => {
     ElMessageBox.confirm('确定要卸载此插件吗？', '提示', { type: 'warning' }).then(() => {
         actionLoading[plugin.id] = true;
         openLogsAndSelect(plugin.id, plugin.name, 'uninstall.log');
-        api.post('/api/plugin/uninstall/' + plugin.id).then(() => {
+        api.post('/api/plugin/uninstall/' + plugin.id, null, 600000).then(() => {
             ElMessage.success('卸载成功');
             loadPlugins();
             stopLogRefresh();
@@ -233,7 +233,7 @@ const doInstallURL = () => {
         return;
     }
     installing.value = true;
-    api.post('/api/plugin/install', { url: installURL.value }).then(() => {
+    api.post('/api/plugin/install', { url: installURL.value }, 600000).then(() => {
         ElMessage.success('安装成功');
         installDialog.value = false;
         installURL.value = '';

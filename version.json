@@ -1,10 +1,10 @@
 {
-    "version": "0.15.32",
-    "changelog": "Poste.io增加国内镜像源，插件配置标签宽度调整",
+    "version": "0.15.33",
+    "changelog": "Poste.io镜像已存在时跳过拉取，插件操作超时改为10分钟",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.32-linux-amd64.tar.gz",
-            "hash": "acf8c54ee9d9627b3ea13e32e7ef31e9cdb1fb97841ef395f4f4fbc4726c5a1b"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.33-linux-amd64.tar.gz",
+            "hash": "052a97055b9e8e26b3dddc56671dc7d5b393397214683d7f2cecd55e2dc560dc"
         }
     }
 }

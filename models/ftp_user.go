@@ -408,7 +408,7 @@ func (u *FTPUser) ListUsers(db *gorm.DB, offset int, limit int, username string)
 	}
 
 	if limit <= 0 {
-		limit = 30
+		limit = 100
 	}
 
 	if username != "" {

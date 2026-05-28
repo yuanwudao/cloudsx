@@ -48,9 +48,10 @@ const onSubmit = () => {
 
                 const expiration = new Date();
                 expiration.setTime(res.expires_at * 1000);
+                const isSecure = window.location.protocol === 'https:';
                 Cookies.set('Authorization', 'Bearer ' + res.token, {
                     expires: expiration,
-                    secure: true,
+                    secure: isSecure,
                     sameSite: 'strict',
                     path: '/'
                 });
@@ -59,7 +60,7 @@ const onSubmit = () => {
                     const refreshExp = new Date(res.expires_at * 1000 + 7 * 24 * 3600 * 1000);
                     Cookies.set('RefreshToken', res.refresh_token, {
                         expires: refreshExp,
-                        secure: true,
+                        secure: isSecure,
                         sameSite: 'strict',
                         path: '/'
                     });

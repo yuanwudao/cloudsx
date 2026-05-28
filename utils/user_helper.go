@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 )
 
@@ -630,8 +629,6 @@ func getAllUsersUnix() ([]UserInfo, error) {
 	}
 	defer file.Close()
 
-	const minUID = 1000
-
 	var users []UserInfo
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
@@ -641,12 +638,7 @@ func getAllUsersUnix() ([]UserInfo, error) {
 			continue
 		}
 
-		uid, err := strconv.Atoi(fields[2])
-		if err != nil {
-			continue
-		}
-
-		if uid >= minUID {
+		if true {
 			users = append(users, UserInfo{
 				Username: fields[0],
 				UID:      fields[2], // UID

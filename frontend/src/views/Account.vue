@@ -7,6 +7,11 @@
 
         <!-- 管理员账户 -->
         <div v-if="tab === 'admin'">
+            <div class="toolbar">
+                <el-input v-model="search.name" size="small" placeholder="搜索用户名" class="input" @keyup.enter="doSearch" clearable @clear="doSearch" />
+                <el-button size="small" type="success" @click="doSearch">搜索</el-button>
+                <el-button size="small" type="primary" @click="addAdmin">新增</el-button>
+            </div>
             <el-table :data="tableData">
                 <el-table-column label="用户名">
                     <template #default="scope">
@@ -27,12 +32,7 @@
                     </template>
                 </el-table-column>
                 <el-table-column label="创建时间" prop="created_at" />
-                <el-table-column label="操作" align="right" width="280">
-                    <template #header>
-                        <el-input v-model="search.name" size="small" placeholder="搜索用户名" class="input" @keyup.enter="doSearch" />
-                        <el-button size="small" type="success" @click="doSearch">搜索</el-button>
-                        <el-button size="small" type="primary" @click="addAdmin">新增</el-button>
-                    </template>
+                <el-table-column label="操作" align="right" width="260">
                     <template #default="scope">
                         <el-button size="small" @click="updateAdmin(scope.row)">编辑</el-button>
                         <el-button size="small" type="warning" @click="showChangePassword">改密码</el-button>
@@ -54,11 +54,16 @@
 
         <!-- 系统账户 -->
         <div v-else>
-            <div class="toolbar" v-if="systemSelection.length > 0">
-                <span class="selected-hint">已选 {{ systemSelection.length }} 项</span>
-                <el-button size="small" type="danger" @click="batchDelete">批量删除</el-button>
-                <el-button size="small" type="warning" @click="batchLock">批量锁定</el-button>
-                <el-button size="small" type="success" @click="batchUnlock">批量解锁</el-button>
+            <div class="toolbar">
+                <el-input v-model="systemSearch" size="small" placeholder="搜索用户名" class="input" clearable @clear="doSystemSearch" @keyup.enter="doSystemSearch" />
+                <el-button size="small" type="success" @click="doSystemSearch">搜索</el-button>
+                <el-button size="small" type="primary" @click="addAccount">创建用户</el-button>
+                <template v-if="systemSelection.length > 0">
+                    <span class="selected-hint">已选 {{ systemSelection.length }} 项</span>
+                    <el-button size="small" type="danger" @click="batchDelete">批量删除</el-button>
+                    <el-button size="small" type="warning" @click="batchLock">批量锁定</el-button>
+                    <el-button size="small" type="success" @click="batchUnlock">批量解锁</el-button>
+                </template>
             </div>
             <el-table :data="systemTableData" @selection-change="onSystemSelectionChange" ref="systemTableRef">
                 <el-table-column type="selection" width="40" />
@@ -76,12 +81,7 @@
                         <el-tag v-else type="success" size="small">正常</el-tag>
                     </template>
                 </el-table-column>
-                <el-table-column label="操作" align="right">
-                    <template #header>
-                        <el-input v-model="systemSearch" size="small" placeholder="输入用户名进行搜索" class="input" clearable @clear="doSystemSearch" @keyup.enter="doSystemSearch" />
-                        <el-button size="small" type="success" @click="doSystemSearch">搜索</el-button>
-                        <el-button size="small" type="primary" @click="addAccount">创建用户</el-button>
-                    </template>
+                <el-table-column label="操作" align="right" width="200">
                     <template #default="scope">
                         <el-button size="small" @click="showDetail(scope.row)">详情</el-button>
                         <el-button size="small" @click="editAccount(scope.row)">编辑</el-button>

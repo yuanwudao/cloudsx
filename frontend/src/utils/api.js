@@ -32,15 +32,16 @@ const refreshAuthToken = async () => {
         refresh_token: refreshToken
     });
     const newAuth = 'Bearer ' + res.data.token;
+    const isSecure = window.location.protocol === 'https:';
     Cookies.set('Authorization', newAuth, {
         expires: new Date(res.data.expires_at * 1000),
-        secure: true,
+        secure: isSecure,
         sameSite: 'strict',
         path: '/'
     });
     Cookies.set('RefreshToken', res.data.refresh_token, {
         expires: new Date(res.data.expires_at * 1000 + 7 * 24 * 3600 * 1000),
-        secure: true,
+        secure: isSecure,
         sameSite: 'strict',
         path: '/'
     });

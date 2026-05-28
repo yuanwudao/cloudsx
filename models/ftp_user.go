@@ -996,7 +996,7 @@ func GetTransferLogs(limit, offset int, username string) ([]FTPTransferLog, erro
 }
 
 // xferlogTimeLayout xferlog 时间格式: Mon DD HH:MM:SS YYYY
-const xferlogTimeLayout = "Mon Jan  2 15:04:05 2006"
+const xferlogTimeLayout = "Mon Jan 2 15:04:05 2006"
 
 // parseXferlogTime 将 xferlog 时间字符串解析为 time.Time
 func parseXferlogTime(s string) time.Time {
@@ -1046,7 +1046,7 @@ func parseTransferLog(logPath string, limit int, username string) ([]FTPTransfer
 
 	// 按时间倒序，取最新的 limit 条
 	sort.Slice(logs, func(i, j int) bool {
-		return logs[i].Time > logs[j].Time
+		return parseXferlogTime(logs[i].Time).After(parseXferlogTime(logs[j].Time))
 	})
 
 	if len(logs) > limit {

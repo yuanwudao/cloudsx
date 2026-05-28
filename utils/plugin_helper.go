@@ -152,6 +152,11 @@ func checkAliveStatus(id string) string {
 			s, _ := readStatus(id)
 			return s.Status
 		}
+		if id == "posteio-installer" {
+			CheckPosteioStatus()
+			s, _ := readStatus(id)
+			return s.Status
+		}
 	s, _ := readStatus(id)
 	if s.Status == "running" && s.PID > 0 && !isPIDAlive(s.PID) {
 		s.Status = "stopped"
@@ -195,6 +200,10 @@ func ListPlugins() ([]PluginInfo, error) {
 			}
 			if id == "ftp-installer" {
 				_, err := exec.LookPath("vsftpd")
+				installed = err == nil
+			}
+			if id == "posteio-installer" {
+				_, err := exec.LookPath("docker")
 				installed = err == nil
 			}
 			list = append(list, PluginInfo{

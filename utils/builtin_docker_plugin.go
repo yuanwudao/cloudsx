@@ -77,6 +77,7 @@ var builtinPluginIDs = map[string]bool{
 	"nginx-installer":    true,
 	"iptables-installer": true,
 	"ftp-installer":      true,
+	"posteio-installer":  true,
 }
 
 func IsBuiltinPlugin(id string) bool {

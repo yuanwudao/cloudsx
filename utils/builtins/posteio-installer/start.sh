@@ -12,6 +12,7 @@ if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
     docker start "$CONTAINER_NAME"
     echo "poste.io 已启动"
 else
-    echo "poste.io 容器不存在，请先安装"
-    exit 1
+    echo "poste.io 容器不存在，正在创建..."
+    PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+    bash "$PLUGIN_DIR/install.sh"
 fi

@@ -1,20 +1,22 @@
 <template>
     <el-container class="container">
         <el-aside :width="isCollapse ? '64px' : '217px'" class="side">
-            <div class="ipm" v-if="isCollapse">
-                <el-icon size="18"><Platform /></el-icon>
-            </div>
-            <div class="ip" v-else>
-                <p>
-                    <el-icon size="18" class="endpoint"><Platform /></el-icon>
-                    <span>{{ internet }}</span>
-                    <el-tag type="success" size="small" class="tag" effect="plain" color="#1C2B36">公网</el-tag>
-                </p>
-                <p>
-                    <el-icon size="18" class="endpoint"><Platform /></el-icon>
-                    <span>{{ internal }}</span>
-                    <el-tag type="warning" size="small" class="tag" effect="plain" color="#1C2B36">内网</el-tag>
-                </p>
+            <div class="ip-fixed">
+                <div class="ipm" v-if="isCollapse">
+                    <el-icon size="18"><Platform /></el-icon>
+                </div>
+                <div class="ip" v-else>
+                    <p>
+                        <el-icon size="14" class="endpoint"><Platform /></el-icon>
+                        <span class="ip-text">{{ internet }}</span>
+                        <el-tag type="success" size="small" class="tag" effect="plain" color="#1C2B36">公网</el-tag>
+                    </p>
+                    <p>
+                        <el-icon size="14" class="endpoint"><Platform /></el-icon>
+                        <span class="ip-text">{{ internal }}</span>
+                        <el-tag type="warning" size="small" class="tag" effect="plain" color="#1C2B36">内网</el-tag>
+                    </p>
+                </div>
             </div>
             <el-menu 
                 :default-active="defaultActive" 
@@ -185,29 +187,55 @@ watch(() => route.path,value => {
 
     .side{
         background:#1C2B36;
-        scrollbar-width: thin;
-        scrollbar-color: rgba(241,241,241,0.3) #1C2B36;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
 
         :deep(.el-menu){
             border-right: 0;
+            flex: 1;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(241,241,241,0.3) #1C2B36;
+        }
+
+        :deep(.el-menu-item){
+            height: 42px;
+            line-height: 42px;
+        }
+
+        .ip-fixed{
+            flex-shrink: 0;
         }
 
         .ip{
             color: #999;
-            height: 50px;
-            line-height: 25px;
-            padding: 5px 10px;
+            padding: 8px 10px;
             border-bottom: 1px solid #585b67;
-            font-size: 14px;
+            font-size: 13px;
+
+            p{
+                display: flex;
+                align-items: center;
+                height: 22px;
+                line-height: 22px;
+            }
 
             .endpoint{
-                vertical-align: middle;
-                margin-right: 10px;
+                flex-shrink: 0;
+                margin-right: 6px;
+            }
+
+            .ip-text{
+                flex: 1;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .tag{
-                margin-left: 10px;
-                vertical-align: 18%;
+                flex-shrink: 0;
+                margin-left: 6px;
                 font-size: 10px;
             }
         }
@@ -221,23 +249,21 @@ watch(() => route.path,value => {
         }
     }
 
-    .side::-webkit-scrollbar {
-        width: 8px;
-        height: 8px;
+    .side :deep(.el-menu::-webkit-scrollbar) {
+        width: 6px;
     }
 
-    .side::-webkit-scrollbar-track {
-        background: #f1f1f1;
-        border-radius: 4px;
+    .side :deep(.el-menu::-webkit-scrollbar-track) {
+        background: transparent;
     }
 
-    .side::-webkit-scrollbar-thumb {
-        background: #888;
-        border-radius: 4px;
+    .side :deep(.el-menu::-webkit-scrollbar-thumb) {
+        background: rgba(255,255,255,0.15);
+        border-radius: 3px;
     }
 
-    .side::-webkit-scrollbar-thumb:hover {
-        background: #555;
+    .side :deep(.el-menu::-webkit-scrollbar-thumb:hover) {
+        background: rgba(255,255,255,0.3);
     }
 
     .header{

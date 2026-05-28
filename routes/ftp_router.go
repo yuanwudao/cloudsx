@@ -9,14 +9,39 @@ func SetupFtpRouter(r *gin.RouterGroup, controller *controllers.FtpController) {
 	ftpGroup := r.Group("/ftp")
 	ftpGroup.Use(AuthMiddleware())
 	{
-		ftpGroup.POST("/user", controller.CreateUser) //创建FTP用户
-		ftpGroup.PUT("/update", controller.UpdateUser) //更新用户信息
-		ftpGroup.DELETE("/:name", controller.DeleteUser) //删除FTP用户
-		ftpGroup.PUT("/password", controller.UpdatePassword) //更新用户密码
-		ftpGroup.GET("/info/:name", controller.GetUser) //获取用户信息
-		ftpGroup.GET("/list", controller.ListUsers) //获取所有用户列表
-		ftpGroup.POST("/password", controller.Authenticate) //验证用户密码
-		ftpGroup.GET("/server", controller.DetectFTPServer) //检测本机是否开启FTP服务
-		ftpGroup.PUT("/sync", controller.SyncFtpUsers) //同步FTP用户
+		// 用户管理
+		ftpGroup.POST("/user", controller.CreateUser)
+		ftpGroup.PUT("/update", controller.UpdateUser)
+		ftpGroup.DELETE("/:name", controller.DeleteUser)
+		ftpGroup.PUT("/password", controller.UpdatePassword)
+		ftpGroup.GET("/info/:name", controller.GetUser)
+		ftpGroup.GET("/list", controller.ListUsers)
+		ftpGroup.POST("/password", controller.Authenticate)
+		ftpGroup.GET("/server", controller.DetectFTPServer)
+		ftpGroup.PUT("/sync", controller.SyncFtpUsers)
+
+		// 启用/禁用
+		ftpGroup.PUT("/enabled", controller.SetEnabled)
+		ftpGroup.PUT("/max-rate", controller.SetMaxRate)
+
+		// 批量操作
+		ftpGroup.POST("/batch/delete", controller.BatchDeleteUsers)
+		ftpGroup.POST("/batch/enabled", controller.BatchSetEnabled)
+		ftpGroup.POST("/batch/permissions", controller.BatchSetPermissions)
+
+		// 活跃连接
+		ftpGroup.GET("/connections", controller.GetActiveConnections)
+
+		// 传输日志
+		ftpGroup.GET("/logs", controller.GetTransferLogs)
+		ftpGroup.GET("/logs/stats", controller.GetTransferLogStats)
+
+		// 配置编辑
+		ftpGroup.GET("/config", controller.ReadVsftpdConfig)
+		ftpGroup.PUT("/config", controller.WriteVsftpdConfig)
+		ftpGroup.POST("/config/restart", controller.RestartVsftpd)
+
+		// 磁盘使用
+		ftpGroup.GET("/disk-usage", controller.GetUserDiskUsage)
 	}
 }

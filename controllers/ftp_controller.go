@@ -58,6 +58,29 @@ func (fc *FtpController) DeleteUser(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{})
 }
 
+// BatchDeleteUsers 批量删除FTP用户
+func (fc *FtpController) BatchDeleteUsers(c *gin.Context) {
+	type Request struct {
+		Usernames []string `json:"usernames" binding:"required"`
+	}
+
+	var req Request
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
+		return
+	}
+
+	count, err := (&models.FTPUser{}).DeleteUsers(fc.db, req.Usernames)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "批量删除失败"})
+		return
+	}
+
+	utils.WriteAuditLog(fc.db, c, "批量删除了FTP用户: "+strconv.FormatInt(count, 10)+"个")
+
+	c.JSON(http.StatusOK, gin.H{"deleted": count})
+}
+
 // UpdateUser 更新用户信息
 func (fc *FtpController) UpdateUser(c *gin.Context) {
 	type Request struct {
@@ -113,6 +136,110 @@ func (fc *FtpController) UpdatePassword(c *gin.Context) {
 	utils.WriteAuditLog(fc.db, c, "修改了FTP用户密码: "+req.Username)
 
 	c.JSON(http.StatusOK, gin.H{})
+}
+
+// SetEnabled 启用/禁用FTP用户
+func (fc *FtpController) SetEnabled(c *gin.Context) {
+	type Request struct {
+		Username string `json:"username" binding:"required"`
+		Enabled  *bool  `json:"enabled" binding:"required"`
+	}
+
+	var req Request
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
+		return
+	}
+
+	if err := (&models.FTPUser{}).SetEnabled(fc.db, req.Username, *req.Enabled); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "设置用户状态失败"})
+		return
+	}
+
+	status := "禁用"
+	if *req.Enabled {
+		status = "启用"
+	}
+	utils.WriteAuditLog(fc.db, c, status+"了FTP用户: "+req.Username)
+
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// SetMaxRate 设置用户带宽限制
+func (fc *FtpController) SetMaxRate(c *gin.Context) {
+	type Request struct {
+		Username string `json:"username" binding:"required"`
+		MaxRate  *int64 `json:"max_rate" binding:"required"`
+	}
+
+	var req Request
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
+		return
+	}
+
+	if err := (&models.FTPUser{}).SetMaxRate(fc.db, req.Username, *req.MaxRate); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "设置带宽限制失败"})
+		return
+	}
+
+	utils.WriteAuditLog(fc.db, c, "设置了FTP用户 "+req.Username+" 带宽限制为 "+strconv.FormatInt(*req.MaxRate, 10)+" KB/s")
+
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// BatchSetEnabled 批量设置启用/禁用
+func (fc *FtpController) BatchSetEnabled(c *gin.Context) {
+	type Request struct {
+		Usernames []string `json:"usernames" binding:"required"`
+		Enabled   *bool    `json:"enabled" binding:"required"`
+	}
+
+	var req Request
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
+		return
+	}
+
+	count, err := (&models.FTPUser{}).BatchSetEnabled(fc.db, req.Usernames, *req.Enabled)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "批量设置状态失败"})
+		return
+	}
+
+	status := "禁用"
+	if *req.Enabled {
+		status = "启用"
+	}
+	utils.WriteAuditLog(fc.db, c, "批量"+status+"了 "+strconv.FormatInt(count, 10)+" 个FTP用户")
+
+	c.JSON(http.StatusOK, gin.H{"updated": count})
+}
+
+// BatchSetPermissions 批量设置权限
+func (fc *FtpController) BatchSetPermissions(c *gin.Context) {
+	type Request struct {
+		Usernames  []string `json:"usernames" binding:"required"`
+		Upload     *bool    `json:"upload" binding:"required"`
+		Download   *bool    `json:"download" binding:"required"`
+		Delete     *bool    `json:"delete" binding:"required"`
+	}
+
+	var req Request
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
+		return
+	}
+
+	count, err := (&models.FTPUser{}).BatchSetPermissions(fc.db, req.Usernames, *req.Upload, *req.Download, *req.Delete)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "批量设置权限失败"})
+		return
+	}
+
+	utils.WriteAuditLog(fc.db, c, "批量设置了 "+strconv.FormatInt(count, 10)+" 个FTP用户的权限")
+
+	c.JSON(http.StatusOK, gin.H{"updated": count})
 }
 
 // GetUser 获取用户信息
@@ -214,4 +341,108 @@ func (fc *FtpController) SyncFtpUsers(c *gin.Context) {
 	utils.WriteAuditLog(fc.db, c, "同步了FTP用户")
 
 	c.JSON(http.StatusOK, gin.H{})
+}
+
+// GetActiveConnections 获取FTP活跃连接
+func (fc *FtpController) GetActiveConnections(c *gin.Context) {
+	connections, err := models.GetActiveConnections()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取活跃连接失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"connections": connections,
+		"count":       len(connections),
+	})
+}
+
+// GetTransferLogs 获取FTP传输日志
+func (fc *FtpController) GetTransferLogs(c *gin.Context) {
+	limitStr := c.DefaultQuery("limit", "100")
+	limit, err := strconv.Atoi(limitStr)
+	if err != nil {
+		limit = 100
+	}
+	username := c.Query("username")
+
+	logs, err := models.GetTransferLogs(limit, username)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取传输日志失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"logs":  logs,
+		"count": len(logs),
+	})
+}
+
+// GetTransferLogStats 获取传输日志统计
+func (fc *FtpController) GetTransferLogStats(c *gin.Context) {
+	stats, err := models.GetTransferLogStats()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取传输统计失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, stats)
+}
+
+// ReadVsftpdConfig 读取vsftpd配置
+func (fc *FtpController) ReadVsftpdConfig(c *gin.Context) {
+	content, err := models.ReadVsftpdConfig()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "读取配置失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"content": content})
+}
+
+// WriteVsftpdConfig 写入vsftpd配置
+func (fc *FtpController) WriteVsftpdConfig(c *gin.Context) {
+	type Request struct {
+		Content string `json:"content" binding:"required"`
+	}
+
+	var req Request
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
+		return
+	}
+
+	if err := models.WriteVsftpdConfig(req.Content); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存配置失败"})
+		return
+	}
+
+	utils.WriteAuditLog(fc.db, c, "修改了vsftpd配置文件")
+
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// RestartVsftpd 重启vsftpd服务
+func (fc *FtpController) RestartVsftpd(c *gin.Context) {
+	if err := models.RestartVsftpd(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "重启服务失败"})
+		return
+	}
+
+	utils.WriteAuditLog(fc.db, c, "重启了vsftpd服务")
+
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// GetUserDiskUsage 获取用户磁盘使用情况
+func (fc *FtpController) GetUserDiskUsage(c *gin.Context) {
+	usages, err := models.GetUserDiskUsage(fc.db)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取磁盘使用情况失败"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"usages": usages,
+	})
 }

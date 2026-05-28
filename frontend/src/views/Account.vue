@@ -7,9 +7,6 @@
 
         <!-- 管理员账户 -->
         <div v-if="tab === 'admin'">
-            <div class="toolbar">
-                <el-button type="warning" size="small" @click="showChangePassword">修改我的密码</el-button>
-            </div>
             <el-table :data="tableData">
                 <el-table-column label="用户名">
                     <template #default="scope">
@@ -30,15 +27,15 @@
                     </template>
                 </el-table-column>
                 <el-table-column label="创建时间" prop="created_at" />
-                <el-table-column label="更新时间" prop="updated_at" />
-                <el-table-column label="操作" align="right">
+                <el-table-column label="操作" align="right" width="280">
                     <template #header>
-                        <el-input v-model="search.name" size="small" placeholder="输入用户名进行搜索" class="input" />
+                        <el-input v-model="search.name" size="small" placeholder="搜索用户名" class="input" @keyup.enter="doSearch" />
                         <el-button size="small" type="success" @click="doSearch">搜索</el-button>
                         <el-button size="small" type="primary" @click="addAdmin">新增</el-button>
                     </template>
                     <template #default="scope">
                         <el-button size="small" @click="updateAdmin(scope.row)">编辑</el-button>
+                        <el-button size="small" type="warning" @click="showChangePassword">改密码</el-button>
                         <el-button size="small" type="danger" @click="deleteAdmin(scope.row)">删除</el-button>
                     </template>
                 </el-table-column>
@@ -279,7 +276,7 @@ const changePasswordLoading = ref(false);
 // 系统账户状态
 const systemTableData = ref([]);
 const systemPage = ref(1);
-const systemLimit = ref(10);
+const systemLimit = ref(20);
 const systemTotal = ref(0);
 const systemSearch = ref('');
 const systemSelection = ref([]);

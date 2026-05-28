@@ -1,10 +1,10 @@
 {
-    "version": "0.15.24",
+    "version": "0.15.26",
     "changelog": "修复插件启动逻辑，优化侧边栏IP栏布局",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.24-linux-amd64.tar.gz",
-            "hash": "b3fb0548c3d24fedd07d7154d2cc5fc7ef9d9f42fa1213fdb5849f252ad64689"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.26-linux-amd64.tar.gz",
+            "hash": "3bdd2fba96edc2dc828c8d745627bce4be5686494159d34480c885309563e00f"
         }
     }
 }

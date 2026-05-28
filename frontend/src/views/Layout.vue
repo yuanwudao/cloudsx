@@ -200,8 +200,8 @@ watch(() => route.path,value => {
         }
 
         :deep(.el-menu-item){
-            height: 42px;
-            line-height: 42px;
+            height: 52px;
+            line-height: 52px;
         }
 
         .ip-fixed{

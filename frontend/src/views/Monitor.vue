@@ -279,7 +279,7 @@ const makeOption = (title, unit, data) => {
         dataZoom: [{ type: 'inside' }],
         xAxis: { type: 'category', data: data.map(item => item.time), axisLabel: { color: "#808080", fontSize: 12 }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false } },
         yAxis: { min: 0, nameTextStyle: { color: '#808080', fontSize: 12 }, axisLabel: { color: "#808080", fontSize: 12 }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: true, lineStyle: { color: 'rgba(0,0,0,0.15)' } } },
-        series: [{ type: 'line', z: 1, itemStyle: { color: '#409EFF' }, lineStyle: { color: '#409EFF', width: 1 }, areaStyle: { opacity: 0.15 }, data: data.map(item => item.value) }]
+        series: [{ type: 'line', smooth: true, z: 1, itemStyle: { color: '#409EFF' }, lineStyle: { color: '#409EFF', width: 1 }, areaStyle: { opacity: 0.15 }, data: data.map(item => item.value) }]
     }
 }
 
@@ -293,7 +293,7 @@ const makeMultiOption = (title, unit, seriesData) => {
         dataZoom: [{ type: 'inside' }],
         xAxis: { type: 'category', data: seriesData[0].data.map(item => item.time), axisLabel: { color: "#808080", fontSize: 12 }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: false } },
         yAxis: { min: 0, nameTextStyle: { color: '#808080', fontSize: 12 }, axisLabel: { color: "#808080", fontSize: 12 }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { show: true, lineStyle: { color: 'rgba(0,0,0,0.15)' } } },
-        series: seriesData.map((s, i) => ({ name: s.name, type: 'line', z: 1, itemStyle: { color: colors[i % colors.length] }, lineStyle: { color: colors[i % colors.length], width: 1 }, areaStyle: { opacity: 0.1 }, data: s.data.map(item => item.value) }))
+        series: seriesData.map((s, i) => ({ name: s.name, type: 'line', smooth: true, z: 1, itemStyle: { color: colors[i % colors.length] }, lineStyle: { color: colors[i % colors.length], width: 1 }, areaStyle: { opacity: 0.1 }, data: s.data.map(item => item.value) }))
     }
 }
 

@@ -1308,6 +1308,9 @@ getHomeRoot();
 .icon {
     vertical-align: middle;
     margin-right: 5px;
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
 }
 .dropdown {
     vertical-align: middle;

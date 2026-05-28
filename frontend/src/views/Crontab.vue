@@ -58,7 +58,7 @@
                     <el-input v-model="form.schedule" placeholder="如 * * * * *" style="margin-top:6px" />
                 </el-form-item>
                 <el-form-item label="超时(秒)">
-                    <el-input-number v-model="form.timeout" :min="0" placeholder="0表示不限制" style="width:100%" />
+                    <el-input-number v-model="form.timeout" :min="0" placeholder="0表示不限制" style="width:180px" />
                 </el-form-item>
                 <el-form-item label="环境变量">
                     <el-input v-model="form.env" placeholder="如 KEY1=val1 KEY2=val2" />

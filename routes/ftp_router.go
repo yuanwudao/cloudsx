@@ -1,6 +1,8 @@
 package routers
 
 import (
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"github.com/nabin13862715183/cloudsx/controllers"
 )
@@ -16,7 +18,7 @@ func SetupFtpRouter(r *gin.RouterGroup, controller *controllers.FtpController) {
 		ftpGroup.PUT("/password", controller.UpdatePassword)
 		ftpGroup.GET("/info/:name", controller.GetUser)
 		ftpGroup.GET("/list", controller.ListUsers)
-		ftpGroup.POST("/password", controller.Authenticate)
+		ftpGroup.POST("/password", RateLimiter(10, time.Minute), controller.Authenticate)
 		ftpGroup.GET("/server", controller.DetectFTPServer)
 		ftpGroup.PUT("/sync", controller.SyncFtpUsers)
 
@@ -38,8 +40,8 @@ func SetupFtpRouter(r *gin.RouterGroup, controller *controllers.FtpController) {
 
 		// 配置编辑
 		ftpGroup.GET("/config", controller.ReadVsftpdConfig)
-		ftpGroup.PUT("/config", controller.WriteVsftpdConfig)
-		ftpGroup.POST("/config/restart", controller.RestartVsftpd)
+		ftpGroup.PUT("/config", RateLimiter(10, time.Minute), controller.WriteVsftpdConfig)
+		ftpGroup.POST("/config/restart", RateLimiter(5, time.Minute), controller.RestartVsftpd)
 
 		// 磁盘使用
 		ftpGroup.GET("/disk-usage", controller.GetUserDiskUsage)

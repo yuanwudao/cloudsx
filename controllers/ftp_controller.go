@@ -1,7 +1,10 @@
 package controllers
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
+	"path/filepath"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -10,6 +13,26 @@ import (
 	"github.com/nabin13862715183/cloudsx/models"
 	"github.com/nabin13862715183/cloudsx/utils"
 )
+
+// validatePasswordStrength 校验密码强度
+func validatePasswordStrength(password string) error {
+	if len(password) < 6 {
+		return errors.New("密码长度不能少于6个字符")
+	}
+	return nil
+}
+
+// validateRootDir 校验FTP根目录路径
+func validateRootDir(rootDir string) error {
+	cleaned := filepath.Clean(rootDir)
+	if !filepath.IsAbs(cleaned) {
+		return errors.New("根目录必须为绝对路径")
+	}
+	if cleaned == "/" {
+		return errors.New("根目录不能为系统根目录 /")
+	}
+	return nil
+}
 
 type FtpController struct {
 	db *gorm.DB
@@ -33,8 +56,27 @@ func (fc *FtpController) CreateUser(c *gin.Context) {
 		return
 	}
 
-	result, err := (&models.FTPUser{}).CreateUser(fc.db, req.Username, req.Password, req.RootDir)
+	if err := utils.ValidateCreate(req.Username); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误: " + err.Error()})
+		return
+	}
+
+	if err := validatePasswordStrength(req.Password); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := validateRootDir(req.RootDir); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	result, err := (&models.FTPUser{}).CreateUser(fc.db, req.Username, req.Password, filepath.Clean(req.RootDir))
 	if err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			c.JSON(http.StatusConflict, gin.H{"error": "用户名已存在"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建用户失败"})
 		return
 	}
@@ -97,9 +139,14 @@ func (fc *FtpController) UpdateUser(c *gin.Context) {
 		return
 	}
 
+	if err := validateRootDir(req.RootDir); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	user := &models.FTPUser{
 		Username:     req.Username,
-		RootDir:      req.RootDir,
+		RootDir:      filepath.Clean(req.RootDir),
 		UploadPerm:   *req.IsUpload,
 		DownloadPerm: *req.IsDownload,
 		DeletePerm:   *req.IsDelete,
@@ -125,6 +172,11 @@ func (fc *FtpController) UpdatePassword(c *gin.Context) {
 	var req Request
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
+		return
+	}
+
+	if err := validatePasswordStrength(req.Password); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -305,8 +357,15 @@ func (fc *FtpController) Authenticate(c *gin.Context) {
 
 	result, err := (&models.FTPUser{}).Authenticate(fc.db, req.Username, req.Password)
 	if err != nil {
+		utils.WriteAuditLog(fc.db, c, fmt.Sprintf("FTP用户认证失败: %s (用户不存在或系统错误)", req.Username))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "验证失败"})
 		return
+	}
+
+	if result {
+		utils.WriteAuditLog(fc.db, c, "FTP用户认证成功: "+req.Username)
+	} else {
+		utils.WriteAuditLog(fc.db, c, "FTP用户认证失败: "+req.Username+" (密码错误或已禁用)")
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -364,9 +423,16 @@ func (fc *FtpController) GetTransferLogs(c *gin.Context) {
 	if err != nil {
 		limit = 100
 	}
+
+	offsetStr := c.DefaultQuery("offset", "0")
+	offset, err := strconv.Atoi(offsetStr)
+	if err != nil {
+		offset = 0
+	}
+
 	username := c.Query("username")
 
-	logs, err := models.GetTransferLogs(limit, username)
+	logs, err := models.GetTransferLogs(limit, offset, username)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取传输日志失败"})
 		return

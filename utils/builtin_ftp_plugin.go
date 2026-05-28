@@ -56,7 +56,10 @@ func EnsureBuiltinFtpPlugin() error {
 	configPath := filepath.Join(destDir, "config.json")
 	if _, err := os.Stat(configPath); err != nil {
 		var m PluginManifest
-		manifestData, _ := ftpPluginFS.ReadFile("builtins/ftp-installer/manifest.json")
+		manifestData, err := ftpPluginFS.ReadFile("builtins/ftp-installer/manifest.json")
+		if err != nil {
+			return fmt.Errorf("read manifest.json failed: %w", err)
+		}
 		if json.Unmarshal(manifestData, &m) == nil {
 			initPluginConfig("ftp-installer", m.Config)
 		}
@@ -67,7 +70,9 @@ func EnsureBuiltinFtpPlugin() error {
 		status.Status = "running"
 	}
 	statusData, _ := json.MarshalIndent(status, "", "  ")
-	os.WriteFile(filepath.Join(destDir, "status.json"), statusData, 0644)
+	if err := os.WriteFile(filepath.Join(destDir, "status.json"), statusData, 0644); err != nil {
+		return fmt.Errorf("write status.json failed: %w", err)
+	}
 
 	return nil
 }
@@ -75,8 +80,15 @@ func EnsureBuiltinFtpPlugin() error {
 func isFtpRunning() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "vsftpd")
-	return cmd.Run() == nil
+
+	services := []string{"vsftpd", "proftpd", "pure-ftpd"}
+	for _, svc := range services {
+		cmd := exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", svc)
+		if cmd.Run() == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // CheckFtpStatus 检测 FTP 实际运行状态并更新插件状态

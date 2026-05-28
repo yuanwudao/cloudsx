@@ -11,35 +11,31 @@ import (
 	"github.com/nabin13862715183/cloudsx/utils"
 )
 
-// FtpController FTP用户控制器
 type FtpController struct {
 	db *gorm.DB
 }
 
-// NewFtpController 创建FTP用户控制器实例
 func NewFtpController(db *gorm.DB) *FtpController {
 	return &FtpController{db: db}
 }
 
-
 // CreateUser 创建FTP用户
 func (fc *FtpController) CreateUser(c *gin.Context) {
-	type CreateUserRequest struct {
+	type Request struct {
 		Username string `json:"username" binding:"required"`
 		Password string `json:"password" binding:"required"`
 		RootDir  string `json:"root" binding:"required"`
 	}
 
-	var req CreateUserRequest
+	var req Request
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
 		return
 	}
 
-	var ftpUser *models.FTPUser
-	result, err := ftpUser.CreateUser(fc.db, req.Username, req.Password, req.RootDir)
+	result, err := (&models.FTPUser{}).CreateUser(fc.db, req.Username, req.Password, req.RootDir)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建用户失败"})
 		return
 	}
 
@@ -52,9 +48,8 @@ func (fc *FtpController) CreateUser(c *gin.Context) {
 func (fc *FtpController) DeleteUser(c *gin.Context) {
 	name := c.Param("name")
 
-	ftpUser := &models.FTPUser{}
-	if err := ftpUser.DeleteUser(fc.db, name); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if err := (&models.FTPUser{}).DeleteUser(fc.db, name); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除用户失败"})
 		return
 	}
 
@@ -65,17 +60,17 @@ func (fc *FtpController) DeleteUser(c *gin.Context) {
 
 // UpdateUser 更新用户信息
 func (fc *FtpController) UpdateUser(c *gin.Context) {
-	type CreateUserRequest struct {
-		Username    string `json:"username" binding:"required"`
-		RootDir     string `json:"root" binding:"required"`
-		IsUpload    *bool  `json:"is_upload" binding:"required"`
-		IsDownload  *bool  `json:"is_download" binding:"required"`
-		IsDelete    *bool  `json:"is_delete" binding:"required"`
+	type Request struct {
+		Username   string `json:"username" binding:"required"`
+		RootDir    string `json:"root" binding:"required"`
+		IsUpload   *bool  `json:"is_upload" binding:"required"`
+		IsDownload *bool  `json:"is_download" binding:"required"`
+		IsDelete   *bool  `json:"is_delete" binding:"required"`
 	}
 
-	var req CreateUserRequest
+	var req Request
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
 		return
 	}
 
@@ -87,9 +82,8 @@ func (fc *FtpController) UpdateUser(c *gin.Context) {
 		DeletePerm:   *req.IsDelete,
 	}
 
-	ftpUser := &models.FTPUser{}
-	if err := ftpUser.UpdateUser(fc.db, user); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if err := (&models.FTPUser{}).UpdateUser(fc.db, user); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新用户失败"})
 		return
 	}
 
@@ -100,24 +94,23 @@ func (fc *FtpController) UpdateUser(c *gin.Context) {
 
 // UpdatePassword 更新用户密码
 func (fc *FtpController) UpdatePassword(c *gin.Context) {
-	type CreateUserRequest struct {
-		Name     string `json:"username" binding:"required"`
+	type Request struct {
+		Username string `json:"username" binding:"required"`
 		Password string `json:"password" binding:"required"`
 	}
 
-	var req CreateUserRequest
+	var req Request
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
 		return
 	}
 
-	ftpUser := &models.FTPUser{}
-	if err := ftpUser.UpdatePassword(fc.db, req.Name, req.Password); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+	if err := (&models.FTPUser{}).UpdatePassword(fc.db, req.Username, req.Password); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "修改密码失败"})
 		return
 	}
 
-	utils.WriteAuditLog(fc.db, c, "修改了FTP用户密码: "+req.Name)
+	utils.WriteAuditLog(fc.db, c, "修改了FTP用户密码: "+req.Username)
 
 	c.JSON(http.StatusOK, gin.H{})
 }
@@ -126,10 +119,9 @@ func (fc *FtpController) UpdatePassword(c *gin.Context) {
 func (fc *FtpController) GetUser(c *gin.Context) {
 	name := c.Param("name")
 
-	var ftpUser *models.FTPUser
-	result, err := ftpUser.GetUser(fc.db, name)
+	result, err := (&models.FTPUser{}).GetUser(fc.db, name)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取用户信息失败"})
 		return
 	}
 
@@ -139,7 +131,6 @@ func (fc *FtpController) GetUser(c *gin.Context) {
 // ListUsers 获取所有用户列表
 func (fc *FtpController) ListUsers(c *gin.Context) {
 	offsetStr := c.Query("offset")
-
 	if offsetStr == "" {
 		offsetStr = "0"
 	}
@@ -151,7 +142,6 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
 	}
 
 	limitStr := c.Query("limit")
-
 	if limitStr == "" {
 		limitStr = "30"
 	}
@@ -164,18 +154,9 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
 
 	name := c.Query("name")
 
-	var req CreateUserRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		if err.Error() != "EOF" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-	}
-
-	var ftpUser *models.FTPUser
-	result, err := ftpUser.ListUsers(fc.db, offset, limit, name)
+	result, err := (&models.FTPUser{}).ListUsers(fc.db, offset, limit, name)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取用户列表失败"})
 		return
 	}
 
@@ -184,21 +165,20 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
 
 // Authenticate 验证用户密码
 func (fc *FtpController) Authenticate(c *gin.Context) {
-	type CreateUserRequest struct {
-		Name     string `json:"username" binding:"required"`
+	type Request struct {
+		Username string `json:"username" binding:"required"`
 		Password string `json:"password" binding:"required"`
 	}
 
-	var req CreateUserRequest
+	var req Request
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
 		return
 	}
 
-	var ftpUser *models.FTPUser
-	result, err := ftpUser.Authenticate(fc.db, req.Name, req.Password)
+	result, err := (&models.FTPUser{}).Authenticate(fc.db, req.Username, req.Password)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "验证失败"})
 		return
 	}
 
@@ -227,7 +207,7 @@ func (fc *FtpController) DetectFTPServer(c *gin.Context) {
 // SyncFtpUsers 同步FTP用户
 func (fc *FtpController) SyncFtpUsers(c *gin.Context) {
 	if err := models.SyncFtpUsers(fc.db); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "同步失败: " + err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "同步失败"})
 		return
 	}
 

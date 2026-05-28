@@ -34,8 +34,8 @@
                 <el-table-column label="创建时间" prop="created_at" />
                 <el-table-column label="操作" align="right" width="260">
                     <template #default="scope">
-                        <el-button size="small" @click="updateAdmin(scope.row)">编辑</el-button>
                         <el-button v-if="scope.row.name === currentAdmin" size="small" type="warning" @click="showChangePassword">改密码</el-button>
+                        <el-button size="small" @click="updateAdmin(scope.row)">编辑</el-button>
                         <el-button size="small" type="danger" @click="deleteAdmin(scope.row)">删除</el-button>
                     </template>
                 </el-table-column>

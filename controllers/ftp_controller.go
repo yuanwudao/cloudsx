@@ -416,7 +416,7 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
 
 	limitStr := c.Query("limit")
 	if limitStr == "" {
-		limitStr = "30"
+		limitStr = "100"
 	}
 
 	limit, err := strconv.Atoi(limitStr)
@@ -425,7 +425,7 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
 		return
 	}
 	if limit < 1 {
-		limit = 30
+		limit = 100
 	}
 	if limit > 500 {
 		limit = 500

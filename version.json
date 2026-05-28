@@ -1,10 +1,10 @@
 {
-    "version": "0.15.37",
+    "version": "0.15.38",
     "changelog": "密码最小长度从8位改为6位，去掉密码复杂度校验，前端增加密码要求提示，修复错误信息不显示的问题，非当前用户不显示改密码按钮",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.37-linux-amd64.tar.gz",
-            "hash": "9913c63abd1cd6b6d0e4686a478b226005ec2d8d24cdff6365b8f7b538ff031d"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.38-linux-amd64.tar.gz",
+            "hash": "b1a83068cf8365d8160d906d9cf33e390d27853362d70cd96f45225bdad1e2f7"
         }
     }
 }

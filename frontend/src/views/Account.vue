@@ -35,7 +35,7 @@
                 <el-table-column label="操作" align="right" width="260">
                     <template #default="scope">
                         <el-button size="small" @click="updateAdmin(scope.row)">编辑</el-button>
-                        <el-button size="small" type="warning" @click="showChangePassword">改密码</el-button>
+                        <el-button v-if="scope.row.username === currentAccount" size="small" type="warning" @click="showChangePassword">改密码</el-button>
                         <el-button size="small" type="danger" @click="deleteAdmin(scope.row)">删除</el-button>
                     </template>
                 </el-table-column>
@@ -108,7 +108,7 @@
                     <el-input v-model="formAdmin.username" placeholder="仅支持英文名称和数字" @input="handleInput" />
                 </el-form-item>
                 <el-form-item label="登录密码" required>
-                    <el-input v-model="formAdmin.password" type="password" show-password placeholder="至少6位，需含大写、小写、数字、特殊字符中至少三种" />
+                    <el-input v-model="formAdmin.password" type="password" show-password placeholder="至少6位" />
                 </el-form-item>
                 <el-form-item label="确认密码" required>
                     <el-input v-model="formAdmin.confirmPassword" type="password" show-password />
@@ -151,7 +151,7 @@
                     <el-input v-model="formChangePassword.old_password" type="password" show-password />
                 </el-form-item>
                 <el-form-item label="新密码" required>
-                    <el-input v-model="formChangePassword.new_password" type="password" show-password placeholder="至少6位，需含大写、小写、数字、特殊字符中至少三种" />
+                    <el-input v-model="formChangePassword.new_password" type="password" show-password placeholder="至少6位" />
                 </el-form-item>
                 <el-form-item label="确认新密码" required>
                     <el-input v-model="formChangePassword.confirm_password" type="password" show-password />

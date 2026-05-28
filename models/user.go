@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strings"
 	"sync"
 	"time"
 
@@ -151,30 +150,6 @@ func verifyPassword(password, salt, storedHash string) (bool, string) {
 func validatePasswordStrength(password string) error {
 	if len(password) < 6 {
 		return errors.New("密码长度不能少于6个字符")
-	}
-
-	var hasUpper, hasLower, hasDigit, hasSpecial bool
-	for _, c := range password {
-		switch {
-		case c >= 'A' && c <= 'Z':
-			hasUpper = true
-		case c >= 'a' && c <= 'z':
-			hasLower = true
-		case c >= '0' && c <= '9':
-			hasDigit = true
-		case strings.ContainsRune("!@#$%^&*()-_=+[]{}|;:,.<>?/~`", c):
-			hasSpecial = true
-		}
-	}
-
-	types := 0
-	for _, b := range []bool{hasUpper, hasLower, hasDigit, hasSpecial} {
-		if b {
-			types++
-		}
-	}
-	if types < 3 {
-		return errors.New("密码需包含大写字母、小写字母、数字、特殊字符中至少三种")
 	}
 
 	return nil

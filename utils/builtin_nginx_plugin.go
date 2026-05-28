@@ -17,11 +17,6 @@ var nginxPluginFS embed.FS
 
 func EnsureBuiltinNginxPlugin() error {
 	destDir := filepath.Join(pluginBaseDir(), "nginx-installer")
-	manifestPath := filepath.Join(destDir, "manifest.json")
-
-	if _, err := os.Stat(manifestPath); err == nil {
-		return nil
-	}
 
 	if err := os.MkdirAll(destDir, 0755); err != nil {
 		return fmt.Errorf("create plugin dir failed: %w", err)

@@ -15,11 +15,6 @@ var posteioPluginFS embed.FS
 
 func EnsurePosteioPlugin() error {
 	destDir := filepath.Join(pluginBaseDir(), "posteio-installer")
-	manifestPath := filepath.Join(destDir, "manifest.json")
-
-	if _, err := os.Stat(manifestPath); err == nil {
-		return nil
-	}
 
 	if err := os.MkdirAll(destDir, 0755); err != nil {
 		return fmt.Errorf("create plugin dir failed: %w", err)

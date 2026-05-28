@@ -1,10 +1,10 @@
 {
-    "version": "0.15.28",
-    "changelog": "修复FTP和Poste.io插件点启动自动安装，实现Docker容器操作按钮，改进插件错误信息",
+    "version": "0.15.29",
+    "changelog": "修复内置插件脚本不更新的问题，FTP和Poste.io插件点启动自动安装",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.28-linux-amd64.tar.gz",
-            "hash": "43ab915f707243e24c326b181490004520da0a9fc8bf0ef724073bb985408dd8"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.29-linux-amd64.tar.gz",
+            "hash": "66e71202d06313180ba8f3b8676ff84cc900f5d84f8bef2d2c348e80ab6b25b4"
         }
     }
 }

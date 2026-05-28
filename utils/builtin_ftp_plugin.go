@@ -17,11 +17,6 @@ var ftpPluginFS embed.FS
 
 func EnsureBuiltinFtpPlugin() error {
 	destDir := filepath.Join(pluginBaseDir(), "ftp-installer")
-	manifestPath := filepath.Join(destDir, "manifest.json")
-
-	if _, err := os.Stat(manifestPath); err == nil {
-		return nil
-	}
 
 	if err := os.MkdirAll(destDir, 0755); err != nil {
 		return fmt.Errorf("create plugin dir failed: %w", err)

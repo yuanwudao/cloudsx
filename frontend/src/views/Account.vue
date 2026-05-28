@@ -35,7 +35,7 @@
                 <el-table-column label="操作" align="right" width="260">
                     <template #default="scope">
                         <el-button size="small" @click="updateAdmin(scope.row)">编辑</el-button>
-                        <el-button v-if="scope.row.username === currentAccount" size="small" type="warning" @click="showChangePassword">改密码</el-button>
+                        <el-button v-if="scope.row.name === currentAdmin" size="small" type="warning" @click="showChangePassword">改密码</el-button>
                         <el-button size="small" type="danger" @click="deleteAdmin(scope.row)">删除</el-button>
                     </template>
                 </el-table-column>
@@ -288,6 +288,7 @@ const accountEditLoading = ref(false);
 const editingUsername = ref('');
 const originalLocked = ref(false);
 const currentAccount = ref('');
+const currentAdmin = ref('');
 
 // 详情 Drawer
 const drawerVisible = ref(false);
@@ -378,6 +379,12 @@ const getList = () => {
 const getCurrentSystemUser = () => {
     api.get('/api/account/current').then(res => {
         currentAccount.value = res.username;
+    }).catch(() => {});
+};
+
+const getCurrentAdmin = () => {
+    api.get('/api/user').then(res => {
+        currentAdmin.value = res.name;
     }).catch(() => {});
 };
 
@@ -693,6 +700,7 @@ const batchUnlock = () => batchAction('unlock', '解锁');
 
 getList();
 getCurrentSystemUser();
+getCurrentAdmin();
 </script>
 
 <style lang="less" scoped>

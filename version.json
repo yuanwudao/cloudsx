@@ -1,10 +1,10 @@
 {
-    "version": "0.15.38",
-    "changelog": "密码最小长度从8位改为6位，去掉密码复杂度校验，前端增加密码要求提示，修复错误信息不显示的问题，非当前用户不显示改密码按钮",
+    "version": "0.15.39",
+    "changelog": "Docker启动时自动修复iptables链缺失问题，解决容器启动报No chain/target/match by that name错误",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.38-linux-amd64.tar.gz",
-            "hash": "b1a83068cf8365d8160d906d9cf33e390d27853362d70cd96f45225bdad1e2f7"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.39-linux-amd64.tar.gz",
+            "hash": "2244216d5c633abb3b373adb74df80d78f58dbfde471398e9e2f1327ff89abf0"
         }
     }
 }

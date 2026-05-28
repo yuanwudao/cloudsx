@@ -896,11 +896,12 @@ func GetActiveConnections() ([]FTPConnection, error) {
 	ctx, cancel := timeoutCtx(5 * time.Second)
 	defer cancel()
 
-	// 优先使用 ss
+	// 优先使用 ss，记录所用工具以区分输出格式
+	useSS := true
 	cmd := exec.CommandContext(ctx, "ss", "-tnp")
 	output, err := cmd.Output()
 	if err != nil {
-		// 回退到 netstat
+		useSS = false
 		cmd = exec.CommandContext(ctx, "netstat", "-tnp")
 		output, err = cmd.Output()
 		if err != nil {
@@ -911,39 +912,43 @@ func GetActiveConnections() ([]FTPConnection, error) {
 	lines := strings.Split(string(output), "\n")
 	re := regexp.MustCompile(`\s+(\S+)\s+(\S+)\s+\S+\s+\S+\s+users:\(\("([^"]+)",pid=(\d+)`)
 
+	// ss: State Recv-Q Send-Q Local Peer Process → state=0, remote=4
+	// netstat: Proto Recv-Q Send-Q Local Foreign State PID → state=5, remote=4
+	stateIdx := 0
+	remoteIdx := 4
+	if !useSS {
+		stateIdx = 5
+	}
+
 	for _, line := range lines {
 		if !strings.Contains(line, ":21 ") && !strings.Contains(line, ":20 ") {
-			// 仅匹配FTP服务进程的连接，而非固定端口范围
 			if !strings.Contains(line, "vsftpd") && !strings.Contains(line, "proftpd") && !strings.Contains(line, "pure-ftpd") {
 				continue
 			}
 		}
 
-		// 解析连接
 		parts := strings.Fields(line)
-		if len(parts) >= 5 {
-			conn := FTPConnection{
-				State: parts[1],
-			}
+		if len(parts) < remoteIdx+1 || len(parts) < stateIdx+1 {
+			continue
+		}
 
-			// 解析远程地址
-			remoteAddr := parts[4]
+		conn := FTPConnection{
+			State: parts[stateIdx],
+		}
 
-			if idx := strings.LastIndex(remoteAddr, ":"); idx > 0 {
-				conn.ClientIP = remoteAddr[:idx]
-				conn.ClientPort = remoteAddr[idx+1:]
-			}
+		remoteAddr := parts[remoteIdx]
+		if idx := strings.LastIndex(remoteAddr, ":"); idx > 0 {
+			conn.ClientIP = remoteAddr[:idx]
+			conn.ClientPort = remoteAddr[idx+1:]
+		}
 
-			// 尝试从 ss 输出中提取进程信息
-			if matches := re.FindStringSubmatch(line); len(matches) > 4 {
-				conn.PID = matches[4]
-				conn.User = matches[3]
-			}
+		if matches := re.FindStringSubmatch(line); len(matches) > 4 {
+			conn.PID = matches[4]
+			conn.User = matches[3]
+		}
 
-			// 过滤掉非ESTABLISHED和非LISTEN状态
-			if conn.State == "ESTAB" || conn.State == "ESTABLISHED" {
-				connections = append(connections, conn)
-			}
+		if conn.State == "ESTAB" || conn.State == "ESTABLISHED" {
+			connections = append(connections, conn)
 		}
 	}
 

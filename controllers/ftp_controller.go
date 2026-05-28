@@ -173,6 +173,11 @@ func (fc *FtpController) UpdateUser(c *gin.Context) {
 		return
 	}
 
+	if err := utils.ValidateCreate(req.Username); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误"})
+		return
+	}
+
 	if err := validateRootDir(req.RootDir); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -209,6 +214,11 @@ func (fc *FtpController) UpdatePassword(c *gin.Context) {
 		return
 	}
 
+	if err := utils.ValidateCreate(req.Username); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误"})
+		return
+	}
+
 	if err := validatePasswordStrength(req.Password); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -237,6 +247,11 @@ func (fc *FtpController) SetEnabled(c *gin.Context) {
 		return
 	}
 
+	if err := utils.ValidateCreate(req.Username); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误"})
+		return
+	}
+
 	if err := (&models.FTPUser{}).SetEnabled(fc.db, req.Username, *req.Enabled); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "设置用户状态失败"})
 		return
@@ -261,6 +276,11 @@ func (fc *FtpController) SetMaxRate(c *gin.Context) {
 	var req Request
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: " + err.Error()})
+		return
+	}
+
+	if err := utils.ValidateCreate(req.Username); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "用户名格式错误"})
 		return
 	}
 

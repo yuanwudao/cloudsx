@@ -1,10 +1,10 @@
 {
-    "version": "0.15.30",
-    "changelog": "修复内置插件脚本部署和配置初始化，FTP和Poste.io点启动自动安装",
+    "version": "0.15.31",
+    "changelog": "Poste.io镜像拉取增加国内镜像源",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.30-linux-amd64.tar.gz",
-            "hash": "eab5495e516cab4dddc04b0c54e78b812a68f7fc28d0d18c4f02cb9560492827"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.31-linux-amd64.tar.gz",
+            "hash": "4973a9374be1176753857dbcf1154978c447b4ac06ea166ea17563addc4335b4"
         }
     }
 }

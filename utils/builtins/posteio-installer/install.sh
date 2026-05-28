@@ -32,7 +32,21 @@ if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
 fi
 
 echo "正在拉取 poste.io 镜像..."
-docker pull "$IMAGE"
+MIRRORS=("docker.1ms.run" "docker.xuanyuan.me" "docker.rainbond.cc")
+PULLED=false
+for mirror in "${MIRRORS[@]}"; do
+    mirror_image="$mirror/$IMAGE"
+    echo "尝试镜像源: $mirror ..."
+    if docker pull "$mirror_image" 2>/dev/null; then
+        docker tag "$mirror_image" "$IMAGE" 2>/dev/null || true
+        PULLED=true
+        break
+    fi
+done
+if [ "$PULLED" = false ]; then
+    echo "镜像源均失败，尝试官方源..."
+    docker pull "$IMAGE"
+fi
 
 echo "正在创建 poste.io 容器..."
 docker run -d \

@@ -39,7 +39,7 @@ Go + Gin server management panel (v0.14.2). All user-facing strings are in Chine
 - **Web serving:** If `web` config is set, registers `/{web_prefix}/*any` catch-all route that serves `web/` directory with SPA fallback to `index.html`.
 - **Database:** Default SQLite (`cloudsx.db`). The database management feature supports connecting to external MySQL, PostgreSQL, and remote SQLite instances.
 - **Updates:** Downloads tar.gz from external CDN, extracts, replaces binary, restarts via `syscall.Exec`.
-- **Release packaging:** When building an update package, always follow the instructions in `README.md` (ldflags version injection, `cloudsx-<version>/` directory structure inside tar.gz, SHA256 hash, version.json update). If an update package already exists in the project root, the new package version must be one minor version higher than the latest existing one.
+- **Release packaging:** Only build update packages when the user explicitly requests it. When building, follow the instructions in `README.md` (ldflags version injection, `cloudsx-<version>/` directory structure inside tar.gz, SHA256 hash, version.json update). If an update package already exists in the project root, the new package version must be one minor version higher than the latest existing one.
 
 ### API Routes
 

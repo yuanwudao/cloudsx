@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -263,7 +264,49 @@ func (d *DockerHelper) CreateContainer(
 
 // StartContainer 启动已停止的容器
 func (d *DockerHelper) StartContainer(containerID string) error {
-	return d.client.ContainerStart(context.Background(), containerID, types.ContainerStartOptions{})
+	err := d.client.ContainerStart(context.Background(), containerID, types.ContainerStartOptions{})
+	if err != nil && strings.Contains(err.Error(), "iptables") && strings.Contains(err.Error(), "No chain/target/match by that name") {
+		if fixErr := fixDockerIPTables(); fixErr != nil {
+			return fmt.Errorf("启动容器失败且自动修复iptables失败: %w, 修复错误: %v", err, fixErr)
+		}
+		newClient, clientErr := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+		if clientErr != nil {
+			return fmt.Errorf("iptables已修复但重建Docker客户端失败: %w", clientErr)
+		}
+		d.client = newClient
+		err = d.client.ContainerStart(context.Background(), containerID, types.ContainerStartOptions{})
+	}
+	return err
+}
+
+func fixDockerIPTables() error {
+	// 尝试创建缺失的 iptables 链
+	for _, args := range [][]string{
+		{"-t", "nat", "-N", "DOCKER"},
+		{"-t", "filter", "-N", "DOCKER"},
+	} {
+		cmd := exec.Command("iptables", args...)
+		_ = cmd.Run() // 忽略错误，链可能已存在
+	}
+
+	// 重启 Docker 服务以恢复完整的 iptables 规则
+	cmd := exec.Command("systemctl", "restart", "docker")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("重启Docker失败: %s, %v", string(output), err)
+	}
+
+	// 等待 Docker 服务就绪
+	for i := 0; i < 30; i++ {
+		time.Sleep(time.Second)
+		checkCmd := exec.Command("systemctl", "is-active", "docker")
+		output, _ := checkCmd.Output()
+		if strings.TrimSpace(string(output)) == "active" {
+			// 额外等待 Docker daemon 完全初始化
+			time.Sleep(2 * time.Second)
+			return nil
+		}
+	}
+	return fmt.Errorf("Docker服务重启后未就绪")
 }
 
 // RenameContainer 重命名容器

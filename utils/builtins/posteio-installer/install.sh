@@ -53,25 +53,74 @@ else
     fi
 fi
 
+fix_iptables() {
+    echo "检测到 iptables 链缺失，正在修复..."
+    iptables -t nat -N DOCKER 2>/dev/null || true
+    iptables -t filter -N DOCKER 2>/dev/null || true
+    systemctl restart docker
+    echo "等待 Docker 服务就绪..."
+    for i in $(seq 1 30); do
+        if [ "$(systemctl is-active docker 2>/dev/null)" = "active" ]; then
+            sleep 2
+            echo "Docker 已就绪"
+            return 0
+        fi
+        sleep 1
+    done
+    echo "Docker 服务重启后未就绪"
+    return 1
+}
+
+docker_run_with_fix() {
+    local output
+    if output=$(docker run -d \
+        --name "$CONTAINER_NAME" \
+        --restart unless-stopped \
+        -p "$SMTP_PORT":25 \
+        -p "$IMAP_PORT":143 \
+        -p "$HTTP_PORT":8080 \
+        -p "$HTTPS_PORT":8443 \
+        -p 110:110 \
+        -p 465:465 \
+        -p 587:587 \
+        -p 993:993 \
+        -p 995:995 \
+        -p 4190:4190 \
+        -v "$DATA_DIR":/data \
+        -e "TZ=Asia/Shanghai" \
+        -e "DISABLE_CLAMAV=TRUE" \
+        -h "$DOMAIN" \
+        "$IMAGE" 2>&1); then
+        return 0
+    fi
+    if echo "$output" | grep -q "No chain/target/match by that name"; then
+        fix_iptables
+        docker run -d \
+            --name "$CONTAINER_NAME" \
+            --restart unless-stopped \
+            -p "$SMTP_PORT":25 \
+            -p "$IMAP_PORT":143 \
+            -p "$HTTP_PORT":8080 \
+            -p "$HTTPS_PORT":8443 \
+            -p 110:110 \
+            -p 465:465 \
+            -p 587:587 \
+            -p 993:993 \
+            -p 995:995 \
+            -p 4190:4190 \
+            -v "$DATA_DIR":/data \
+            -e "TZ=Asia/Shanghai" \
+            -e "DISABLE_CLAMAV=TRUE" \
+            -h "$DOMAIN" \
+            "$IMAGE"
+        return $?
+    fi
+    echo "$output"
+    return 1
+}
+
 echo "正在创建 poste.io 容器..."
-docker run -d \
-    --name "$CONTAINER_NAME" \
-    --restart unless-stopped \
-    -p "$SMTP_PORT":25 \
-    -p "$IMAP_PORT":143 \
-    -p "$HTTP_PORT":8080 \
-    -p "$HTTPS_PORT":8443 \
-    -p 110:110 \
-    -p 465:465 \
-    -p 587:587 \
-    -p 993:993 \
-    -p 995:995 \
-    -p 4190:4190 \
-    -v "$DATA_DIR":/data \
-    -e "TZ=Asia/Shanghai" \
-    -e "DISABLE_CLAMAV=TRUE" \
-    -h "$DOMAIN" \
-    "$IMAGE"
+docker_run_with_fix
 
 echo "poste.io 安装完成"
 echo "Web 管理地址: https://${DOMAIN}:${HTTPS_PORT}"

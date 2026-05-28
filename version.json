@@ -1,10 +1,10 @@
 {
-    "version": "0.15.35",
-    "changelog": "账户界面多项优化：改密码按钮移至操作列，搜索栏防挤压，系统账户每页显示20条",
+    "version": "0.15.36",
+    "changelog": "修复HTTP下Cookie被浏览器拒绝导致无法登录的问题：移除js-cookie，改用原生document.cookie，HTTP下不设secure/sameSite属性",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.35-linux-amd64.tar.gz",
-            "hash": "2d077db0c7f2bbeb2ed42c755cf33dd6d4318e2cf6118dcc0d02906a8de58bd3"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.36-linux-amd64.tar.gz",
+            "hash": "487e2c8f550b33e20d9cf880d7a80381b6690dcfdf5331be0d68b9871cc9f8b5"
         }
     }
 }

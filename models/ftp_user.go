@@ -675,7 +675,13 @@ func syncVSFTPDUsers(db *gorm.DB) error {
 	for _, user := range users {
 		var cfgLines []string
 		if user.MaxRate > 0 {
-			cfgLines = append(cfgLines, fmt.Sprintf("local_max_rate=%d", user.MaxRate*1024))
+			maxBytes := user.MaxRate * 1024
+			if maxBytes/1024 != user.MaxRate { // 溢出检查
+				maxBytes = 0
+			}
+			if maxBytes > 0 {
+				cfgLines = append(cfgLines, fmt.Sprintf("local_max_rate=%d", maxBytes))
+			}
 		}
 
 		// 权限控制：write_enable 控制上传/删除，download_enable 控制下载

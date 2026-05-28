@@ -22,7 +22,7 @@ func SetupFtpRouter(r *gin.RouterGroup, db *gorm.DB, controller *controllers.Ftp
 		ftpGroup.GET("/list", controller.ListUsers)
 		ftpGroup.POST("/password", RateLimiter(10, time.Minute), controller.Authenticate)
 		ftpGroup.GET("/server", controller.DetectFTPServer)
-		ftpGroup.PUT("/sync", controller.SyncFtpUsers)
+		ftpGroup.PUT("/sync", AdminMiddleware(db), controller.SyncFtpUsers)
 
 		// 启用/禁用
 		ftpGroup.PUT("/enabled", controller.SetEnabled)
@@ -41,7 +41,7 @@ func SetupFtpRouter(r *gin.RouterGroup, db *gorm.DB, controller *controllers.Ftp
 		ftpGroup.GET("/logs/stats", controller.GetTransferLogStats)
 
 		// 配置编辑（仅管理员）
-		ftpGroup.GET("/config", controller.ReadVsftpdConfig)
+		ftpGroup.GET("/config", AdminMiddleware(db), controller.ReadVsftpdConfig)
 		ftpGroup.PUT("/config", AdminMiddleware(db), RateLimiter(10, time.Minute), controller.WriteVsftpdConfig)
 		ftpGroup.POST("/config/restart", AdminMiddleware(db), RateLimiter(5, time.Minute), controller.RestartVsftpd)
 

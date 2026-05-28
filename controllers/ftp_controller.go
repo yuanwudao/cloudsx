@@ -268,6 +268,10 @@ func (fc *FtpController) SetMaxRate(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "带宽限制不能为负数"})
 		return
 	}
+	if *req.MaxRate > 10*1024*1024 { // 上限 10 GB/s
+		c.JSON(http.StatusBadRequest, gin.H{"error": "带宽限制不能超过10 GB/s"})
+		return
+	}
 
 	if err := (&models.FTPUser{}).SetMaxRate(fc.db, req.Username, *req.MaxRate); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "设置带宽限制失败"})

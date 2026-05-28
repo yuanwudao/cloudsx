@@ -343,6 +343,9 @@ func (fc *FtpController) ListUsers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的limit（必须为数字）"})
 		return
 	}
+	if limit > 500 {
+		limit = 500
+	}
 
 	name := c.Query("name")
 
@@ -435,6 +438,9 @@ func (fc *FtpController) GetTransferLogs(c *gin.Context) {
 	limit, err := strconv.Atoi(limitStr)
 	if err != nil {
 		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
 	}
 
 	offsetStr := c.DefaultQuery("offset", "0")

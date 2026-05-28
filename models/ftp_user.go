@@ -31,7 +31,107 @@ import (
 
 const ftpEncryptionPrefix = "ftp:"
 
-var shellMetaChars = regexp.MustCompile(`[;&|$\x60\\<>]`)
+var (
+	shellMetaChars = regexp.MustCompile(`[;&|$\x60\\<>]`)
+	ftpSyncMu      sync.Mutex
+	ftpSyncing     bool
+
+	ftpUsernameRegex = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+	allowedVsftpdDirectives = map[string]bool{
+		"listen":                    true,
+		"listen_ipv6":               true,
+		"anonymous_enable":          true,
+		"local_enable":              true,
+		"write_enable":              true,
+		"chroot_local_user":         true,
+		"chroot_list_enable":        true,
+		"chroot_list_file":          true,
+		"pam_service_name":          true,
+		"guest_enable":              true,
+		"guest_username":            true,
+		"virtual_use_local_privs":   true,
+		"local_root":                true,
+		"user_sub_token":            true,
+		"pasv_min_port":             true,
+		"pasv_max_port":             true,
+		"pasv_address":              true,
+		"pasv_addr_resolve":         true,
+		"xferlog_enable":            true,
+		"xferlog_std_format":        true,
+		"xferlog_file":              true,
+		"dual_log_enable":           true,
+		"log_ftp_protocol":          true,
+		"vsftpd_log_file":           true,
+		"connect_from_port_20":      true,
+		"listen_port":               true,
+		"max_clients":               true,
+		"max_per_ip":                true,
+		"local_max_rate":            true,
+		"idle_session_timeout":      true,
+		"data_connection_timeout":   true,
+		"accept_timeout":            true,
+		"connect_timeout":           true,
+		"ssl_enable":                true,
+		"ssl_tlsv1":                 true,
+		"ssl_sslv2":                 true,
+		"ssl_sslv3":                 true,
+		"rsa_cert_file":             true,
+		"rsa_private_key_file":      true,
+		"dsa_cert_file":             true,
+		"dsa_private_key_file":      true,
+		"seccomp_sandbox":           true,
+		"allow_writeable_chroot":    true,
+		"userlist_enable":           true,
+		"userlist_deny":             true,
+		"userlist_file":             true,
+		"tcp_wrappers":              true,
+		"hide_ids":                  true,
+		"local_umask":               true,
+		"dirmessage_enable":         true,
+		"use_localtime":             true,
+		"ftpd_banner":               true,
+		"banner_file":               true,
+		"cmds_allowed":              true,
+		"download_enable":           true,
+		"dirlist_enable":            true,
+		"ls_recurse_enable":         true,
+		"mdtm_write":                true,
+		"no_anon_password":          true,
+		"no_log_lock":               true,
+		"one_process_model":         true,
+		"passwd_chroot_enable":      true,
+		"port_enable":               true,
+		"port_promiscuous":          true,
+		"run_as_launching_user":     true,
+		"secure_email_list_enable":  true,
+		"session_support":           true,
+		"setproctitle_enable":       true,
+		"syslog_enable":             true,
+		"text_userdb_names":         true,
+		"tilde_user_enable":         true,
+		"use_sendfile":              true,
+		"user_config_dir":           true,
+		"userlist_log":              true,
+		"validate_cert":             true,
+		"virtual_uid_maps":          true,
+		"virtual_gid_maps":          true,
+		"anon_max_rate":             true,
+		"anon_mkdir_write_enable":   true,
+		"anon_other_write_enable":   true,
+		"anon_root":                 true,
+		"anon_umask":                true,
+		"anon_upload_enable":        true,
+		"anon_world_readable_only":  true,
+		"ascii_download_enable":     true,
+		"ascii_upload_enable":       true,
+		"background":                true,
+		"check_shell":               true,
+		"chmod_enable":              true,
+		"chown_uploads":             true,
+		"chown_username":            true,
+	}
+)
 
 type FTPUser struct {
 	ID              uint           `gorm:"primaryKey" json:"id"`
@@ -392,100 +492,6 @@ func validateVsftpdConfig(content string) error {
 		return fmt.Errorf("配置文件超过200行限制")
 	}
 
-	allowedDirectives := map[string]bool{
-		"listen":                  true,
-		"listen_ipv6":             true,
-		"anonymous_enable":        true,
-		"local_enable":            true,
-		"write_enable":            true,
-		"chroot_local_user":       true,
-		"chroot_list_enable":      true,
-		"chroot_list_file":        true,
-		"pam_service_name":        true,
-		"guest_enable":            true,
-		"guest_username":          true,
-		"virtual_use_local_privs": true,
-		"local_root":              true,
-		"user_sub_token":          true,
-		"pasv_min_port":           true,
-		"pasv_max_port":           true,
-		"pasv_address":            true,
-		"pasv_addr_resolve":       true,
-		"xferlog_enable":          true,
-		"xferlog_std_format":      true,
-		"xferlog_file":            true,
-		"dual_log_enable":         true,
-		"log_ftp_protocol":        true,
-		"vsftpd_log_file":         true,
-		"connect_from_port_20":    true,
-		"listen_port":             true,
-		"max_clients":             true,
-		"max_per_ip":              true,
-		"local_max_rate":          true,
-		"idle_session_timeout":    true,
-		"data_connection_timeout": true,
-		"accept_timeout":          true,
-		"connect_timeout":         true,
-		"ssl_enable":              true,
-		"ssl_tlsv1":               true,
-		"ssl_sslv2":               true,
-		"ssl_sslv3":               true,
-		"rsa_cert_file":           true,
-		"rsa_private_key_file":    true,
-		"dsa_cert_file":           true,
-		"dsa_private_key_file":    true,
-		"seccomp_sandbox":         true,
-		"allow_writeable_chroot":  true,
-		"userlist_enable":         true,
-		"userlist_deny":           true,
-		"userlist_file":           true,
-		"tcp_wrappers":            true,
-		"hide_ids":                true,
-		"local_umask":             true,
-		"dirmessage_enable":       true,
-		"use_localtime":           true,
-		"ftpd_banner":             true,
-		"banner_file":             true,
-		"cmds_allowed":            true,
-		"download_enable":         true,
-		"dirlist_enable":          true,
-		"ls_recurse_enable":       true,
-		"mdtm_write":              true,
-		"no_anon_password":        true,
-		"no_log_lock":             true,
-		"one_process_model":       true,
-		"passwd_chroot_enable":    true,
-		"port_enable":             true,
-		"port_promiscuous":        true,
-		"run_as_launching_user":   true,
-		"secure_email_list_enable": true,
-		"session_support":         true,
-		"setproctitle_enable":     true,
-		"syslog_enable":           true,
-		"text_userdb_names":       true,
-		"tilde_user_enable":       true,
-		"use_sendfile":            true,
-		"user_config_dir":         true,
-		"userlist_log":            true,
-		"validate_cert":           true,
-		"virtual_uid_maps":        true,
-		"virtual_gid_maps":        true,
-		"anon_max_rate":           true,
-		"anon_mkdir_write_enable": true,
-		"anon_other_write_enable": true,
-		"anon_root":               true,
-		"anon_umask":              true,
-		"anon_upload_enable":      true,
-		"anon_world_readable_only": true,
-		"ascii_download_enable":   true,
-		"ascii_upload_enable":     true,
-		"background":              true,
-		"check_shell":             true,
-		"chmod_enable":            true,
-		"chown_uploads":           true,
-		"chown_username":          true,
-	}
-
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
@@ -495,7 +501,7 @@ func validateVsftpdConfig(content string) error {
 		parts := strings.SplitN(trimmed, "=", 2)
 		directive := strings.TrimSpace(parts[0])
 
-		if !allowedDirectives[directive] {
+		if !allowedVsftpdDirectives[directive] {
 			return fmt.Errorf("第%d行: 不允许的配置指令 '%s'", i+1, directive)
 		}
 
@@ -535,8 +541,21 @@ func DetectFTPServer() (string, error) {
 	return "Unknown", nil
 }
 
-// SyncFtpUsers 同步FTP用户
+// SyncFtpUsers 同步FTP用户（带重入保护，防止syncProFTPD/syncPureFTPD递归调用）
 func SyncFtpUsers(db *gorm.DB) error {
+	ftpSyncMu.Lock()
+	if ftpSyncing {
+		ftpSyncMu.Unlock()
+		return nil
+	}
+	ftpSyncing = true
+	ftpSyncMu.Unlock()
+	defer func() {
+		ftpSyncMu.Lock()
+		ftpSyncing = false
+		ftpSyncMu.Unlock()
+	}()
+
 	serverType, err := DetectFTPServer()
 	if err != nil {
 		return err
@@ -658,7 +677,7 @@ func syncProFTPDUsers(db *gorm.DB) error {
 			username = strings.Trim(line[6:len(line)-1], "\" ")
 		} else if strings.HasPrefix(line, "</User>") {
 			inUserSection = false
-			if username != "" && password != "" {
+			if username != "" && password != "" && ftpUsernameRegex.MatchString(username) {
 				user, err := (&FTPUser{}).GetUser(db, username)
 				if err != nil && err != gorm.ErrRecordNotFound {
 					return err
@@ -726,6 +745,10 @@ func syncPureFTPDUsers(db *gorm.DB) error {
 		if len(parts) >= 2 {
 			username := parts[0]
 			password := parts[1]
+
+			if !ftpUsernameRegex.MatchString(username) {
+				continue
+			}
 
 			user, err := (&FTPUser{}).GetUser(db, username)
 			if err != nil && err != gorm.ErrRecordNotFound {

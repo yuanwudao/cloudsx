@@ -119,7 +119,6 @@
 <script setup>
 import { ref,watch } from 'vue';
 import api from '@/utils/api.js';
-import Cookies from 'js-cookie';
 import { useRoute,useRouter } from 'vue-router';
 import avatar from '@/assets/images/avatar.png';
 import {
@@ -162,8 +161,8 @@ const getIpAddress = () => {
 
 const logout = () => {
     api.post('/api/user/logout');
-    Cookies.remove('Authorization');
-    Cookies.remove('RefreshToken');
+    document.cookie = 'Authorization=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    document.cookie = 'RefreshToken=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     router.push('/login');
 }
 

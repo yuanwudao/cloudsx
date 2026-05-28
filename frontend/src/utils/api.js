@@ -1,10 +1,26 @@
 import { ElMessage } from 'element-plus';
 import axios from 'axios'
-import Cookies from 'js-cookie'
 import router from '../router';
 
 let isRefreshing = false;
 let refreshSubscribers = [];
+
+function getCookie(name) {
+    const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+    return match ? decodeURIComponent(match[2]) : null;
+}
+
+function setAuthCookie(name, value, expiresDate) {
+    const parts = [
+        name + '=' + encodeURIComponent(value),
+        'expires=' + expiresDate.toUTCString(),
+        'path=/'
+    ];
+    if (window.location.protocol === 'https:') {
+        parts.push('secure');
+    }
+    document.cookie = parts.join('; ');
+}
 
 const onRefreshed = (newToken) => {
     refreshSubscribers.forEach(cb => cb(newToken));
@@ -24,7 +40,7 @@ function getBaseUrl() {
 }
 
 const refreshAuthToken = async () => {
-    const refreshToken = Cookies.get('RefreshToken');
+    const refreshToken = getCookie('RefreshToken');
     if (!refreshToken) {
         return null;
     }
@@ -32,19 +48,8 @@ const refreshAuthToken = async () => {
         refresh_token: refreshToken
     });
     const newAuth = 'Bearer ' + res.data.token;
-    const isSecure = window.location.protocol === 'https:';
-    Cookies.set('Authorization', newAuth, {
-        expires: new Date(res.data.expires_at * 1000),
-        secure: isSecure,
-        sameSite: 'strict',
-        path: '/'
-    });
-    Cookies.set('RefreshToken', res.data.refresh_token, {
-        expires: new Date(res.data.expires_at * 1000 + 7 * 24 * 3600 * 1000),
-        secure: isSecure,
-        sameSite: 'strict',
-        path: '/'
-    });
+    setAuthCookie('Authorization', newAuth, new Date(res.data.expires_at * 1000));
+    setAuthCookie('RefreshToken', res.data.refresh_token, new Date(res.data.expires_at * 1000 + 7 * 24 * 3600 * 1000));
     return newAuth;
 };
 
@@ -76,8 +81,8 @@ const handleTokenRefreshAndRetry = async (instance, requestConfig, resolve, reje
         isRefreshing = false;
         refreshSubscribers.forEach(cb => cb(null));
         refreshSubscribers = [];
-        Cookies.remove('Authorization');
-        Cookies.remove('RefreshToken');
+        document.cookie = 'Authorization=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+        document.cookie = 'RefreshToken=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
         router.push('/login');
         reject(refreshErr);
     }
@@ -88,7 +93,7 @@ const doRequest = (method, url, params, timeout) => {
         params = {};
     }
 
-    let authorization = Cookies.get('Authorization');
+    let authorization = getCookie('Authorization');
 
     const instance = axios.create({
         baseURL: getBaseUrl(),
@@ -145,7 +150,7 @@ const doDownload = (url) => {
     let config = {
         method: 'post',
         url,
-        headers: { Authorization: Cookies.get('Authorization') },
+        headers: { Authorization: getCookie('Authorization') },
         responseType: 'blob'
     };
     const instance = axios.create({ baseURL: getBaseUrl(), timeout: 300000, withCredentials: true });

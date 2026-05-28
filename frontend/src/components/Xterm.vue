@@ -18,7 +18,6 @@ import { FitAddon } from 'xterm-addon-fit';
 import { WebLinksAddon } from 'xterm-addon-web-links';
 import { SearchAddon } from 'xterm-addon-search';
 import { ElMessageBox } from 'element-plus';
-import Cookies from 'js-cookie';
 import 'xterm/css/xterm.css';
 
 const uid = Math.random().toString(36).substr(2, 9);
@@ -55,7 +54,8 @@ function connect() {
     disconnected.value = false;
     connecting.value = true;
 
-    const token = Cookies.get('Authorization') || '';
+    const match = document.cookie.match(/Authorization=([^;]+)/);
+    const token = match ? decodeURIComponent(match[1]) : '';
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     socket = new WebSocket(wsProtocol + '//' + window.location.host + '/api/ws/terminal?token=' + encodeURIComponent(token));
 

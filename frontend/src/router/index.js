@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import Cookies from 'js-cookie';
 
 const getBasePath = () => {
     const pathname = window.location.pathname;
@@ -182,7 +181,7 @@ router.beforeEach((to, from, next) => {
         document.title = to.meta.title
     }
 
-    if(to.path !== '/login' && to.meta.requireAuth && typeof Cookies.get('Authorization') == 'undefined'){
+    if(to.path !== '/login' && to.meta.requireAuth && !document.cookie.match(/Authorization=[^;]+/)){
         return next({ name: 'Login' })
     }else{
         next()

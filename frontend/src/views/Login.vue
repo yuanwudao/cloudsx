@@ -18,7 +18,6 @@
 </template>
 
 <script setup>
-import Cookies from 'js-cookie';
 import { ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useRouter } from 'vue-router';
@@ -40,6 +39,14 @@ const rules = ref({
     ]
 });
 
+function setAuthCookie(name, value, expiresDate) {
+    let cookie = name + '=' + encodeURIComponent(value) + ';expires=' + expiresDate.toUTCString() + ';path=/';
+    if (window.location.protocol === 'https:') {
+        cookie += ';secure';
+    }
+    document.cookie = cookie;
+}
+
 const onSubmit = () => {
     formRef.value.validate(valid => {
         if(valid){
@@ -48,22 +55,11 @@ const onSubmit = () => {
 
                 const expiration = new Date();
                 expiration.setTime(res.expires_at * 1000);
-                const isSecure = window.location.protocol === 'https:';
-                Cookies.set('Authorization', 'Bearer ' + res.token, {
-                    expires: expiration,
-                    secure: isSecure,
-                    sameSite: 'strict',
-                    path: '/'
-                });
+                setAuthCookie('Authorization', 'Bearer ' + res.token, expiration);
 
                 if (res.refresh_token) {
                     const refreshExp = new Date(res.expires_at * 1000 + 7 * 24 * 3600 * 1000);
-                    Cookies.set('RefreshToken', res.refresh_token, {
-                        expires: refreshExp,
-                        secure: isSecure,
-                        sameSite: 'strict',
-                        path: '/'
-                    });
+                    setAuthCookie('RefreshToken', res.refresh_token, refreshExp);
                 }
 
                 router.push({

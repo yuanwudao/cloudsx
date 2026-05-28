@@ -272,8 +272,11 @@ func (u *FTPUser) UpdateUser(db *gorm.DB, user *FTPUser) error {
 		return errors.New("无效的用户对象或用户名为空")
 	}
 
-	result := db.Model(u).Where("username = ?", user.Username).Select("Username", "RootDir", "UploadPerm", "DownloadPerm", "DeletePerm").Updates(user)
+	result := db.Model(u).Where("username = ?", user.Username).Select("RootDir", "UploadPerm", "DownloadPerm", "DeletePerm").Updates(user)
 
+	if result.Error != nil {
+		return result.Error
+	}
 	if result.RowsAffected == 0 {
 		return errors.New("未找到该用户或没有更新内容")
 	}
@@ -282,7 +285,7 @@ func (u *FTPUser) UpdateUser(db *gorm.DB, user *FTPUser) error {
 		log.Printf("警告: 同步FTP用户失败，但用户更新成功: %v", err)
 	}
 
-	return result.Error
+	return nil
 }
 
 // UpdatePassword 更新用户密码
@@ -318,6 +321,9 @@ func (u *FTPUser) UpdatePassword(db *gorm.DB, username, newPassword string) erro
 // SetEnabled 启用/禁用FTP用户
 func (u *FTPUser) SetEnabled(db *gorm.DB, username string, enabled bool) error {
 	result := db.Model(u).Where("username = ?", username).Update("enabled", enabled)
+	if result.Error != nil {
+		return result.Error
+	}
 	if result.RowsAffected == 0 {
 		return fmt.Errorf("用户 %s 不存在", username)
 	}
@@ -326,12 +332,15 @@ func (u *FTPUser) SetEnabled(db *gorm.DB, username string, enabled bool) error {
 		log.Printf("警告: 同步FTP用户失败，但状态更新成功: %v", err)
 	}
 
-	return result.Error
+	return nil
 }
 
 // SetMaxRate 设置用户带宽限制
 func (u *FTPUser) SetMaxRate(db *gorm.DB, username string, maxRate int64) error {
 	result := db.Model(u).Where("username = ?", username).Update("max_rate", maxRate)
+	if result.Error != nil {
+		return result.Error
+	}
 	if result.RowsAffected == 0 {
 		return fmt.Errorf("用户 %s 不存在", username)
 	}
@@ -340,7 +349,7 @@ func (u *FTPUser) SetMaxRate(db *gorm.DB, username string, maxRate int64) error 
 		log.Printf("警告: 同步FTP用户失败，但带宽限制更新成功: %v", err)
 	}
 
-	return result.Error
+	return nil
 }
 
 // BatchSetEnabled 批量设置启用/禁用
@@ -984,6 +993,18 @@ func GetTransferLogs(limit, offset int, username string) ([]FTPTransferLog, erro
 	}
 
 	return logs, nil
+}
+
+// xferlogTimeLayout xferlog 时间格式: Mon DD HH:MM:SS YYYY
+const xferlogTimeLayout = "Mon Jan  2 15:04:05 2006"
+
+// parseXferlogTime 将 xferlog 时间字符串解析为 time.Time
+func parseXferlogTime(s string) time.Time {
+	t, err := time.Parse(xferlogTimeLayout, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 // parseTransferLog 解析传输日志文件（顺序读取，按时间倒序返回最新 limit 条）

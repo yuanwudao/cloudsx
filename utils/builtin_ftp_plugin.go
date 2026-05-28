@@ -53,6 +53,15 @@ func EnsureBuiltinFtpPlugin() error {
 		return fmt.Errorf("extract plugin files failed: %w", err)
 	}
 
+	configPath := filepath.Join(destDir, "config.json")
+	if _, err := os.Stat(configPath); err != nil {
+		var m PluginManifest
+		manifestData, _ := ftpPluginFS.ReadFile("builtins/ftp-installer/manifest.json")
+		if json.Unmarshal(manifestData, &m) == nil {
+			initPluginConfig("ftp-installer", m.Config)
+		}
+	}
+
 	status := &PluginStatus{Status: "stopped"}
 	if isFtpRunning() {
 		status.Status = "running"

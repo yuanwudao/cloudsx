@@ -4,23 +4,23 @@ set -e
 CONTAINER_NAME="posteio"
 IMAGE="analogic/poste.io:latest"
 
-# 读取配置
-PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-CONFIG_FILE="$PLUGIN_DIR/config.json"
-DOMAIN="mail.example.com"
-HTTP_PORT="8080"
-HTTPS_PORT="8443"
-SMTP_PORT="25"
-IMAP_PORT="143"
-DATA_DIR="/opt/posteio/data"
+# 读取配置（优先使用环境变量，由 Go 层通过 buildEnvVars 注入）
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+CONFIG_FILE="$SCRIPT_DIR/config.json"
+DOMAIN="${PLUGIN_DOMAIN:-mail.example.com}"
+HTTP_PORT="${PLUGIN_HTTP_PORT:-8080}"
+HTTPS_PORT="${PLUGIN_HTTPS_PORT:-8443}"
+SMTP_PORT="${PLUGIN_SMTP_PORT:-25}"
+IMAP_PORT="${PLUGIN_IMAP_PORT:-143}"
+DATA_DIR="${PLUGIN_DATA_DIR:-/opt/posteio/data}"
 
 if [ -f "$CONFIG_FILE" ]; then
-    DOMAIN=$(grep -o '"domain"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "mail.example.com")
-    HTTP_PORT=$(grep -o '"http_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "8080")
-    HTTPS_PORT=$(grep -o '"https_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "8443")
-    SMTP_PORT=$(grep -o '"smtp_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "25")
-    IMAP_PORT=$(grep -o '"imap_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "143")
-    DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "/opt/posteio/data")
+    DOMAIN=$(grep -o '"domain"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DOMAIN")
+    HTTP_PORT=$(grep -o '"http_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$HTTP_PORT")
+    HTTPS_PORT=$(grep -o '"https_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$HTTPS_PORT")
+    SMTP_PORT=$(grep -o '"smtp_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$SMTP_PORT")
+    IMAP_PORT=$(grep -o '"imap_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$IMAP_PORT")
+    DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DATA_DIR")
 fi
 
 mkdir -p "$DATA_DIR"

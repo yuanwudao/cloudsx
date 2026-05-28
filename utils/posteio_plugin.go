@@ -51,6 +51,15 @@ func EnsurePosteioPlugin() error {
 		return fmt.Errorf("extract plugin files failed: %w", err)
 	}
 
+	configPath := filepath.Join(destDir, "config.json")
+	if _, err := os.Stat(configPath); err != nil {
+		var m PluginManifest
+		manifestData, _ := posteioPluginFS.ReadFile("builtins/posteio-installer/manifest.json")
+		if json.Unmarshal(manifestData, &m) == nil {
+			initPluginConfig("posteio-installer", m.Config)
+		}
+	}
+
 	// Write initial status
 	status := &PluginStatus{Status: "stopped"}
 	if isPosteioRunning() {

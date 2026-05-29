@@ -194,7 +194,6 @@ func ListPlugins() ([]PluginInfo, error) {
 		}
 		id := entry.Name()
 		if id == "iptables-installer" {
-			os.RemoveAll(filepath.Join(base, id))
 			continue
 		}
 		m, err := readManifest(id)
@@ -467,7 +466,7 @@ func RestartPlugin(id string) error {
 	if stopScript, ok := m.Scripts["stop"]; ok {
 		if err := runScript(id, stopScript); err != nil {
 			writeStatus(id, &PluginStatus{Status: "error", LastError: err.Error()})
-			return fmt.Errorf("åæ­¢å¤±è´¥: %w", err)
+			return fmt.Errorf("停止失败: %w", err)
 		}
 		writeStatus(id, &PluginStatus{Status: "stopped"})
 	}
@@ -475,7 +474,7 @@ func RestartPlugin(id string) error {
 	// inline start logic
 	startScript, ok := m.Scripts["start"]
 	if !ok {
-		return fmt.Errorf("æä»¶æ²¡æ start èæ¬")
+		return fmt.Errorf("插件没有 start 脚本")
 	}
 	if err := runScript(id, startScript); err != nil {
 		writeStatus(id, &PluginStatus{Status: "error", LastError: err.Error()})
@@ -543,7 +542,9 @@ func SavePluginConfig(id string, cfg map[string]any) error {
 		return nil
 	}
 	if script, ok := m.Scripts["config"]; ok {
-		_ = runScript(id, script)
+		if err := runScript(id, script); err != nil {
+			return fmt.Errorf("配置脚本执行失败: %w", err)
+		}
 	}
 	return nil
 }
@@ -600,7 +601,7 @@ func runScript(id, script string) error {
 		return fmt.Errorf("脚本不存在: %s", script)
 	}
 	if !isSafePath(dir, scriptPath) {
-		return fmt.Errorf("èæ¬è·¯å¾ä¸å®å¨: %s", script)
+		return fmt.Errorf("脚本路径不安全: %s", script)
 	}
 	_ = os.Chmod(scriptPath, 0755)
 
@@ -705,7 +706,7 @@ func extractTarReader(tr *tar.Reader, dest string) error {
 			}
 		case tar.TypeReg:
 			if hdr.Size > maxExtractFileSize {
-				return fmt.Errorf("æä»¶è¿å¤§: %s (%d bytes)", hdr.Name, hdr.Size)
+				return fmt.Errorf("文件过大: %s (%d bytes)", hdr.Name, hdr.Size)
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 				return err
@@ -749,7 +750,7 @@ func extractZip(src io.Reader, dest string) error {
 			continue
 		}
 		if f.UncompressedSize64 > uint64(maxExtractFileSize) {
-			return fmt.Errorf("æä»¶è¿å¤§: %s (%d bytes)", f.Name, f.UncompressedSize64)
+			return fmt.Errorf("文件过大: %s (%d bytes)", f.Name, f.UncompressedSize64)
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 			return err

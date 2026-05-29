@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -139,11 +140,15 @@ func EnsureDockerPlugin(pluginID string) error {
 }
 
 func EnsureAllExternalDockerPlugins() {
+	var wg sync.WaitGroup
 	for pluginID := range dockerPluginRegistry {
+		wg.Add(1)
 		go func(id string) {
+			defer wg.Done()
 			if err := EnsureDockerPlugin(id); err != nil {
 				PrintRed("注册外部插件 %s 失败: %v", id, err)
 			}
 		}(pluginID)
 	}
+	wg.Wait()
 }

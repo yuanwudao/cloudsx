@@ -45,7 +45,7 @@ func (u *User) CreateOrUpdateUser(tx *gorm.DB, id uint, name, password string) (
 		return nil, errors.New("用户名和密码是必需的")
 	}
 
-	if err := validatePasswordStrength(password); err != nil {
+	if err := ValidatePasswordStrength(password); err != nil {
 		return nil, err
 	}
 
@@ -54,7 +54,7 @@ func (u *User) CreateOrUpdateUser(tx *gorm.DB, id uint, name, password string) (
 		return nil, errors.New("配置未加载或salt字段为空")
 	}
 
-	encryptedPassword, err := hashPassword(password, cfg.Salt)
+	encryptedPassword, err := HashUserPassword(password, cfg.Salt)
 	if err != nil {
 		return nil, fmt.Errorf("密码加密失败: %w", err)
 	}
@@ -105,7 +105,7 @@ func (u *User) CreateOrUpdateUser(tx *gorm.DB, id uint, name, password string) (
 	return u, nil
 }
 
-func hashPassword(rawPassword, salt string) (string, error) {
+func HashUserPassword(rawPassword, salt string) (string, error) {
 	salted := rawPassword + salt
 	hash, err := bcrypt.GenerateFromPassword([]byte(salted), bcrypt.DefaultCost)
 	if err != nil {
@@ -114,7 +114,7 @@ func hashPassword(rawPassword, salt string) (string, error) {
 	return string(hash), nil
 }
 
-func isMD5Hash(s string) bool {
+func IsMD5Hash(s string) bool {
 	if len(s) != 32 {
 		return false
 	}
@@ -132,10 +132,10 @@ func verifyMD5Password(password, salt, storedHash string) bool {
 	return hex.EncodeToString(hash[:]) == storedHash
 }
 
-func verifyPassword(password, salt, storedHash string) (bool, string) {
-	if isMD5Hash(storedHash) {
+func VerifyPassword(password, salt, storedHash string) (bool, string) {
+	if IsMD5Hash(storedHash) {
 		if verifyMD5Password(password, salt, storedHash) {
-			newHash, err := hashPassword(password, salt)
+			newHash, err := HashUserPassword(password, salt)
 			if err != nil {
 				return true, ""
 			}
@@ -148,7 +148,7 @@ func verifyPassword(password, salt, storedHash string) (bool, string) {
 	return err == nil, ""
 }
 
-func validatePasswordStrength(password string) error {
+func ValidatePasswordStrength(password string) error {
 	if len(password) < 6 {
 		return errors.New("密码长度不能少于6个字符")
 	}
@@ -221,7 +221,7 @@ func LoginUserByAccount(tx *gorm.DB, name, password, ip string) (*LoginResponse,
 		return nil, errors.New("配置未加载或salt字段为空")
 	}
 
-	ok, newHash := verifyPassword(password, cfg.Salt, user.Password)
+	ok, newHash := VerifyPassword(password, cfg.Salt, user.Password)
 	if !ok {
 		updates := map[string]interface{}{"failed_attempts": user.FailedAttempts + 1}
 		if user.FailedAttempts+1 >= maxFailedAttempts {
@@ -233,8 +233,8 @@ func LoginUserByAccount(tx *gorm.DB, name, password, ip string) (*LoginResponse,
 
 	// 合并所有登录成功后的更新
 	now := time.Now()
-	refreshToken := generateRefreshToken()
-	refreshHash := hashRefreshToken(refreshToken)
+	refreshToken := GenerateRefreshToken()
+	refreshHash := HashRefreshToken(refreshToken)
 
 	combinedUpdates := map[string]interface{}{
 		"locked_until":    nil,
@@ -284,7 +284,7 @@ func ChangePassword(tx *gorm.DB, userID uint, oldPassword, newPassword string) e
 		return errors.New("新旧密码不能为空")
 	}
 
-	if err := validatePasswordStrength(newPassword); err != nil {
+	if err := ValidatePasswordStrength(newPassword); err != nil {
 		return err
 	}
 
@@ -298,12 +298,12 @@ func ChangePassword(tx *gorm.DB, userID uint, oldPassword, newPassword string) e
 		return errors.New("配置未加载或salt字段为空")
 	}
 
-	ok, _ := verifyPassword(oldPassword, cfg.Salt, user.Password)
+	ok, _ := VerifyPassword(oldPassword, cfg.Salt, user.Password)
 	if !ok {
 		return errors.New("旧密码不正确")
 	}
 
-	newHash, err := hashPassword(newPassword, cfg.Salt)
+	newHash, err := HashUserPassword(newPassword, cfg.Salt)
 	if err != nil {
 		return fmt.Errorf("密码加密失败: %w", err)
 	}
@@ -317,7 +317,7 @@ func ChangePassword(tx *gorm.DB, userID uint, oldPassword, newPassword string) e
 
 // ========== Refresh Token ==========
 
-func generateRefreshToken() string {
+func GenerateRefreshToken() string {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		log.Printf("生成 refresh token 失败: %v", err)
@@ -330,7 +330,7 @@ func generateRefreshToken() string {
 	return hex.EncodeToString(b)
 }
 
-func hashRefreshToken(raw string) string {
+func HashRefreshToken(raw string) string {
 	h := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(h[:])
 }
@@ -340,7 +340,7 @@ func RefreshAccessToken(tx *gorm.DB, refreshToken string) (*LoginResponse, error
 		return nil, errors.New("refresh token 不能为空")
 	}
 
-	hash := hashRefreshToken(refreshToken)
+	hash := HashRefreshToken(refreshToken)
 
 	var user User
 	if err := tx.Where("refresh_token = ?", hash).First(&user).Error; err != nil {
@@ -352,8 +352,8 @@ func RefreshAccessToken(tx *gorm.DB, refreshToken string) (*LoginResponse, error
 		return nil, errors.New("账户已被锁定")
 	}
 
-	newRefresh := generateRefreshToken()
-	newHash := hashRefreshToken(newRefresh)
+	newRefresh := GenerateRefreshToken()
+	newHash := HashRefreshToken(newRefresh)
 
 	cfg := config.Get()
 	if cfg == nil || cfg.JWTSecret == "" {

@@ -131,7 +131,7 @@ type DBConfig struct {
 const encryptionPrefix = "enc:"
 
 // isEncryptedPassword 判断字符串是否为有效的加密密码（前缀+合法base64+最小长度）
-func isEncryptedPassword(s string) bool {
+func IsEncryptedPassword(s string) bool {
 	if !strings.HasPrefix(s, encryptionPrefix) {
 		return false
 	}
@@ -163,12 +163,12 @@ func getEncryptionKey() ([]byte, error) {
 }
 
 // escapeDSNUser 对DSN中的用户名/密码进行转义，防止@和:等特殊字符破坏DSN结构
-func escapeDSNUser(s string) string {
+func EscapeDSNUser(s string) string {
 	return url.PathEscape(s)
 }
 
 // encryptDBPassword 加密密码（AES-256-GCM）
-func encryptDBPassword(plaintext string) (string, error) {
+func EncryptDBPassword(plaintext string) (string, error) {
 	key, err := getEncryptionKey()
 	if err != nil {
 		return "", fmt.Errorf("获取加密密钥失败: %w", err)
@@ -193,8 +193,8 @@ func encryptDBPassword(plaintext string) (string, error) {
 }
 
 // decryptDBPassword 解密密码
-func decryptDBPassword(encrypted string) (string, error) {
-	if !isEncryptedPassword(encrypted) {
+func DecryptDBPassword(encrypted string) (string, error) {
+	if !IsEncryptedPassword(encrypted) {
 		return encrypted, nil
 	}
 
@@ -249,8 +249,8 @@ type DBCredential struct {
 // BeforeSave 在保存前加密密码并序列化配置
 func (dc *DBCredential) BeforeSave(tx *gorm.DB) error {
 	configCopy := dc.Config
-	if configCopy.Password != "" && !isEncryptedPassword(configCopy.Password) {
-		encrypted, err := encryptDBPassword(configCopy.Password)
+	if configCopy.Password != "" && !IsEncryptedPassword(configCopy.Password) {
+		encrypted, err := EncryptDBPassword(configCopy.Password)
 		if err != nil {
 			return fmt.Errorf("加密密码失败: %v", err)
 		}
@@ -277,7 +277,7 @@ func (dc *DBCredential) AfterFind(tx *gorm.DB) error {
 	}
 
 	if config.Password != "" {
-		decrypted, err := decryptDBPassword(config.Password)
+		decrypted, err := DecryptDBPassword(config.Password)
 		if err != nil {
 			log.Printf("警告: 解密数据库凭证密码失败 (id=%d), 可能需要重新输入密码: %v", dc.ID, err)
 			config.Password = "" // 清空无法解密的密文，防止后续误用
@@ -332,7 +332,7 @@ func isSQLiteFile(path string) bool {
 }
 
 // isValidTableName 校验表名只含安全字符，防止动态SQL注入
-func isValidTableName(name string) bool {
+func IsValidTableName(name string) bool {
 	if name == "" {
 		return false
 	}
@@ -345,7 +345,7 @@ func isValidTableName(name string) bool {
 }
 
 // escapeLike 转义LIKE查询中的通配符
-func escapeLike(s string) string {
+func EscapeLike(s string) string {
 	s = strings.ReplaceAll(s, "\\", "\\\\")
 	s = strings.ReplaceAll(s, "%", "\\%")
 	s = strings.ReplaceAll(s, "_", "\\_")
@@ -416,7 +416,7 @@ func (m *DBCredentialModel) List(offset, limit int, nameFilter, typeFilter strin
 
 	query := m.db.Model(&DBCredential{})
 	if nameFilter != "" {
-		query = query.Where("name LIKE ? ESCAPE '\\'", "%"+escapeLike(nameFilter)+"%")
+		query = query.Where("name LIKE ? ESCAPE '\\'", "%"+EscapeLike(nameFilter)+"%")
 	}
 	if typeFilter != "" {
 		query = query.Where("type = ?", typeFilter)
@@ -500,8 +500,8 @@ func (dc *DBCredential) TestConnection() (bool, error) {
 			return false, err
 		}
 		dsn := fmt.Sprintf("postgresql://%s:%s@%s:%d/%s?sslmode=%s",
-			escapeDSNUser(dc.Config.Username), escapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port,
-			escapeDSNUser(dc.Config.DBName), sslMode)
+			EscapeDSNUser(dc.Config.Username), EscapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port,
+			EscapeDSNUser(dc.Config.DBName), sslMode)
 		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
 
 	case SQLite:
@@ -512,20 +512,20 @@ func (dc *DBCredential) TestConnection() (bool, error) {
 
 	case SQLServer:
 		dsn := fmt.Sprintf("sqlserver://%s:%s@%s:%d?database=%s",
-			escapeDSNUser(dc.Config.Username), escapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port,
-			escapeDSNUser(dc.Config.DBName))
+			EscapeDSNUser(dc.Config.Username), EscapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port,
+			EscapeDSNUser(dc.Config.DBName))
 		db, err = gorm.Open(sqlserver.Open(dsn), &gorm.Config{})
 
 	case ClickHouse:
 		dsn := fmt.Sprintf("clickhouse://%s:%s@%s:%d/%s",
-			escapeDSNUser(dc.Config.Username), escapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port,
-			escapeDSNUser(dc.Config.DBName))
+			EscapeDSNUser(dc.Config.Username), EscapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port,
+			EscapeDSNUser(dc.Config.DBName))
 		db, err = gorm.Open(clickhouse.Open(dsn), &gorm.Config{})
 
 	case Oracle:
 		dsn := fmt.Sprintf("oracle://%s:%s@%s:%d/%s",
-			escapeDSNUser(dc.Config.Username), escapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port,
-			escapeDSNUser(dc.Config.DBName))
+			EscapeDSNUser(dc.Config.Username), EscapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port,
+			EscapeDSNUser(dc.Config.DBName))
 		db, err = gorm.Open(oracle.Open(dsn), &gorm.Config{})
 
 	case Redis:
@@ -573,7 +573,7 @@ func (dc *DBCredential) TestConnection() (bool, error) {
 }
 
 // sanitizeOutput 清理备份工具输出中的密码，防止泄露到日志
-func sanitizeOutput(output, password string) string {
+func SanitizeOutput(output, password string) string {
 	if password == "" {
 		return output
 	}
@@ -582,7 +582,7 @@ func sanitizeOutput(output, password string) string {
 
 // formatSQLValue formats a Go value for SQL INSERT statements.
 // hexStyle: "mysql" → X'...', "sqlserver" → 0x..., "oracle" → HEXTORAW('...')
-func formatSQLValue(v any, hexStyle string) string {
+func FormatSQLValue(v any, hexStyle string) string {
 	if v == nil {
 		return "NULL"
 	}
@@ -660,7 +660,7 @@ func (dc *DBCredential) dumpTableData(ctx context.Context, db *gorm.DB, w io.Wri
 		}
 		colValues := make([]string, len(colNames))
 		for i, v := range vals {
-			colValues[i] = formatSQLValue(v, hexStyle)
+			colValues[i] = FormatSQLValue(v, hexStyle)
 		}
 		fmt.Fprintf(w, "INSERT INTO %s%s%s (%s) VALUES (%s);\n",
 			quoteLeft, table, quoteRight,
@@ -728,7 +728,7 @@ func (dc *DBCredential) backupMySQL(ctx context.Context, tmpDir, timestamp strin
 		if rmErr := os.Remove(filePath); rmErr != nil {
 			log.Printf("警告: 清理mysqldump残留文件失败: %v", rmErr)
 		}
-		log.Printf("mysqldump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, sanitizeOutput(string(output), dc.Config.Password))
+		log.Printf("mysqldump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, SanitizeOutput(string(output), dc.Config.Password))
 		return "", "", fmt.Errorf("mysqldump备份失败: %w", err)
 	}
 
@@ -761,7 +761,7 @@ func (dc *DBCredential) backupPostgres(ctx context.Context, tmpDir, timestamp st
 		if rmErr := os.Remove(filePath); rmErr != nil {
 			log.Printf("警告: 清理pg_dump残留文件失败: %v", rmErr)
 		}
-		log.Printf("pg_dump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, sanitizeOutput(string(output), dc.Config.Password))
+		log.Printf("pg_dump备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, SanitizeOutput(string(output), dc.Config.Password))
 		return "", "", fmt.Errorf("pg_dump备份失败: %w", err)
 	}
 
@@ -827,7 +827,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 	filePath := filepath.Join(tmpDir, fileName)
 
 	dsn := fmt.Sprintf("sqlserver://%s:%s@%s:%d?database=%s",
-		escapeDSNUser(dc.Config.Username), escapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port, escapeDSNUser(dc.Config.DBName))
+		EscapeDSNUser(dc.Config.Username), EscapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port, EscapeDSNUser(dc.Config.DBName))
 
 	select {
 	case <-ctx.Done():
@@ -876,7 +876,7 @@ func (dc *DBCredential) backupSQLServer(ctx context.Context, tmpDir, timestamp s
 		}
 
 		table := t.TableName
-		if !isValidTableName(table) {
+		if !IsValidTableName(table) {
 			fmt.Fprintf(f, "-- 跳过非法表名: %s\n\n", table)
 			continue
 		}
@@ -969,7 +969,7 @@ func (dc *DBCredential) backupClickHouse(ctx context.Context, tmpDir, timestamp 
 	if err := cmd.Run(); err != nil {
 		f.Close()
 		os.Remove(filePath)
-		log.Printf("clickhouse-client备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, sanitizeOutput(stderr.String(), dc.Config.Password))
+		log.Printf("clickhouse-client备份失败 (db=%s, host=%s): %s", dc.Config.DBName, dc.Config.Host, SanitizeOutput(stderr.String(), dc.Config.Password))
 		return "", "", fmt.Errorf("clickhouse-client备份失败: %w", err)
 	}
 
@@ -982,7 +982,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 	filePath := filepath.Join(tmpDir, fileName)
 
 	dsn := fmt.Sprintf("oracle://%s:%s@%s:%d/%s",
-		escapeDSNUser(dc.Config.Username), escapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port, escapeDSNUser(dc.Config.DBName))
+		EscapeDSNUser(dc.Config.Username), EscapeDSNUser(dc.Config.Password), dc.Config.Host, dc.Config.Port, EscapeDSNUser(dc.Config.DBName))
 
 	db, err := gorm.Open(oracle.Open(dsn), &gorm.Config{})
 	if err != nil {
@@ -1040,7 +1040,7 @@ func (dc *DBCredential) backupOracle(ctx context.Context, tmpDir, timestamp stri
 		default:
 		}
 
-		if !isValidTableName(table) {
+		if !IsValidTableName(table) {
 			fmt.Fprintf(f, "-- 跳过非法表名: %s\n\n", table)
 			continue
 		}
@@ -1120,7 +1120,7 @@ func (dc *DBCredential) backupRedis(ctx context.Context, tmpDir, timestamp strin
 		if rmErr := os.Remove(filePath); rmErr != nil {
 			log.Printf("警告: 清理redis-cli残留文件失败: %v", rmErr)
 		}
-		log.Printf("redis-cli备份失败 (host=%s): %s", dc.Config.Host, sanitizeOutput(string(output), dc.Config.Password))
+		log.Printf("redis-cli备份失败 (host=%s): %s", dc.Config.Host, SanitizeOutput(string(output), dc.Config.Password))
 		return "", "", fmt.Errorf("redis-cli备份失败: %w", err)
 	}
 

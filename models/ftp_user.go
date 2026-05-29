@@ -190,7 +190,7 @@ func (u FTPUser) MarshalJSON() ([]byte, error) {
 	})
 }
 
-func escapeFtpLike(s string) string {
+func EscapeFtpLike(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `%`, `\%`)
 	s = strings.ReplaceAll(s, `_`, `\_`)
@@ -210,7 +210,7 @@ func (u *FTPUser) CreateUser(db *gorm.DB, username, password, rootDir string) (*
 		return nil, err
 	}
 
-	encryptedPwd, err := encryptFTPPassword(password)
+	encryptedPwd, err := EncryptFTPPassword(password)
 	if err != nil {
 		return nil, fmt.Errorf("加密FTP密码失败: %w", err)
 	}
@@ -295,7 +295,7 @@ func (u *FTPUser) UpdatePassword(db *gorm.DB, username, newPassword string) erro
 		return err
 	}
 
-	encryptedPwd, err := encryptFTPPassword(newPassword)
+	encryptedPwd, err := EncryptFTPPassword(newPassword)
 	if err != nil {
 		return fmt.Errorf("加密FTP密码失败: %w", err)
 	}
@@ -412,7 +412,7 @@ func (u *FTPUser) ListUsers(db *gorm.DB, offset int, limit int, username string)
 	}
 
 	if username != "" {
-		query = query.Where("username LIKE ? ESCAPE '\\'", "%"+escapeFtpLike(username)+"%")
+		query = query.Where("username LIKE ? ESCAPE '\\'", "%"+EscapeFtpLike(username)+"%")
 	}
 
 	var total int64
@@ -456,7 +456,7 @@ func CheckPasswordHash(password, hash string) bool {
 }
 
 // encryptFTPPassword 使用AES-256-GCM加密FTP明文密码
-func encryptFTPPassword(plaintext string) (string, error) {
+func EncryptFTPPassword(plaintext string) (string, error) {
 	key, err := getEncryptionKey()
 	if err != nil {
 		return "", fmt.Errorf("获取加密密钥失败: %w", err)
@@ -481,7 +481,7 @@ func encryptFTPPassword(plaintext string) (string, error) {
 }
 
 // decryptFTPPassword 解密FTP密码
-func decryptFTPPassword(encrypted string) (string, error) {
+func DecryptFTPPassword(encrypted string) (string, error) {
 	if !strings.HasPrefix(encrypted, ftpEncryptionPrefix) {
 		return "", fmt.Errorf("无效的FTP加密密码格式")
 	}
@@ -520,7 +520,7 @@ func decryptFTPPassword(encrypted string) (string, error) {
 }
 
 // validateVsftpdConfig 校验vsftpd配置内容安全性
-func validateVsftpdConfig(content string) error {
+func ValidateVsftpdConfig(content string) error {
 	lines := strings.Split(content, "\n")
 	if len(lines) > 200 {
 		return fmt.Errorf("配置文件超过200行限制")
@@ -647,7 +647,7 @@ func syncVSFTPDUsers(db *gorm.DB) error {
 	configPath := filepath.Join(vsftpdDir, "virtual_users.txt")
 	var finalLines []string
 	for _, user := range users {
-		plainPwd, err := decryptFTPPassword(user.EncryptedFTPPwd)
+		plainPwd, err := DecryptFTPPassword(user.EncryptedFTPPwd)
 		if err != nil || plainPwd == "" {
 			log.Printf("警告: 用户 %s 的FTP密码无法解密，跳过同步", user.Username)
 			continue
@@ -741,7 +741,7 @@ func syncProFTPDUsers(db *gorm.DB) error {
 			inUserSection = false
 			if username != "" && password != "" && ftpUsernameRegex.MatchString(username) {
 				// 跳过已哈希的密码，无法还原明文
-				if isHashedPassword(password) {
+				if IsHashedPassword(password) {
 					log.Printf("警告: ProFTPD用户 %s 的密码已是哈希格式，跳过同步", username)
 					username = ""
 					password = ""
@@ -821,7 +821,7 @@ func syncPureFTPDUsers(db *gorm.DB) error {
 			}
 
 			// 跳过已哈希的密码，无法还原明文
-			if isHashedPassword(password) {
+			if IsHashedPassword(password) {
 				log.Printf("警告: Pure-FTPd用户 %s 的密码已是哈希格式，跳过同步", username)
 				continue
 			}
@@ -853,7 +853,7 @@ func syncPureFTPDUsers(db *gorm.DB) error {
 }
 
 // isHashedPassword 检测字符串是否为常见的密码哈希格式
-func isHashedPassword(s string) bool {
+func IsHashedPassword(s string) bool {
 	// bcrypt: $2a$, $2b$, $2y$
 	if strings.HasPrefix(s, "$2a$") || strings.HasPrefix(s, "$2b$") || strings.HasPrefix(s, "$2y$") {
 		return true
@@ -1043,7 +1043,7 @@ func parseTransferLog(logPath string, limit int, username string) ([]FTPTransfer
 			continue
 		}
 
-		entry := parseXferlogLine(line)
+		entry := ParseXferlogLine(line)
 		if entry == nil {
 			continue
 		}
@@ -1073,7 +1073,7 @@ func parseTransferLog(logPath string, limit int, username string) ([]FTPTransfer
 
 // parseXferlogLine 解析 xferlog 格式的单行
 // 格式: Wed Jun 30 21:49:08 1999 1 192.168.1.1 42 /home/user/file.txt b _ o r user ftp 0 * c
-func parseXferlogLine(line string) *FTPTransferLog {
+func ParseXferlogLine(line string) *FTPTransferLog {
 	parts := strings.Fields(line)
 	if len(parts) < 14 {
 		return nil
@@ -1169,7 +1169,7 @@ func countTransferLogStats(logPath string) (map[string]interface{}, error) {
 		if line == "" {
 			continue
 		}
-		entry := parseXferlogLine(line)
+		entry := ParseXferlogLine(line)
 		if entry == nil {
 			continue
 		}
@@ -1216,7 +1216,7 @@ func ReadVsftpdConfig() (string, error) {
 // WriteVsftpdConfig 写入 vsftpd 配置文件
 func WriteVsftpdConfig(content string) error {
 	// 校验配置安全性
-	if err := validateVsftpdConfig(content); err != nil {
+	if err := ValidateVsftpdConfig(content); err != nil {
 		return fmt.Errorf("配置校验失败: %w", err)
 	}
 
@@ -1335,7 +1335,7 @@ func GetUserDiskUsage(db *gorm.DB) ([]FTPDiskUsage, error) {
 					parts := strings.Fields(string(output))
 					if len(parts) >= 2 {
 						usage.UsedBytes, _ = strconv.ParseInt(parts[0], 10, 64)
-						usage.UsedHuman = humanizeBytes(usage.UsedBytes)
+						usage.UsedHuman = HumanizeBytes(usage.UsedBytes)
 					}
 				}
 
@@ -1357,7 +1357,7 @@ func GetUserDiskUsage(db *gorm.DB) ([]FTPDiskUsage, error) {
 }
 
 // humanizeBytes 将字节数转换为人类可读格式
-func humanizeBytes(bytes int64) string {
+func HumanizeBytes(bytes int64) string {
 	const (
 		KB = 1024
 		MB = KB * 1024

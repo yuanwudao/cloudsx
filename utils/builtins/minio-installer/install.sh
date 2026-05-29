@@ -10,7 +10,7 @@ CONFIG_FILE="$SCRIPT_DIR/config.json"
 API_PORT="${PLUGIN_API_PORT:-9000}"
 CONSOLE_PORT="${PLUGIN_CONSOLE_PORT:-9001}"
 ROOT_USER="${PLUGIN_ROOT_USER:-minioadmin}"
-ROOT_PASSWORD="${PLUGIN_ROOT_PASSWORD:-minioadmin}"
+ROOT_PASSWORD="${PLUGIN_ROOT_PASSWORD:-}"
 DATA_DIR="${PLUGIN_DATA_DIR:-/opt/cloudsx-minio/data}"
 
 if [ -f "$CONFIG_FILE" ]; then
@@ -19,6 +19,17 @@ if [ -f "$CONFIG_FILE" ]; then
     ROOT_USER=$(grep -o '"root_user"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$ROOT_USER")
     ROOT_PASSWORD=$(grep -o '"root_password"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$ROOT_PASSWORD")
     DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DATA_DIR")
+fi
+
+generate_password() {
+    tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
+}
+
+if [ -z "$ROOT_PASSWORD" ]; then
+    ROOT_PASSWORD=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"root_password\"[[:space:]]*:[[:space:]]*\"\"/\"root_password\": \"$ROOT_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+    fi
 fi
 
 mkdir -p "$DATA_DIR"

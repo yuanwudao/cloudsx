@@ -33,7 +33,7 @@
       "key": "root_password",
       "label": "管理员密码",
       "type": "string",
-      "default": "minioadmin"
+      "default": ""
     },
     {
       "key": "data_dir",

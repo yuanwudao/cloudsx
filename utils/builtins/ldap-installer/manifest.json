@@ -21,7 +21,7 @@
       "key": "admin_password",
       "label": "管理员密码",
       "type": "string",
-      "default": "cloudsx2024"
+      "default": ""
     },
     {
       "key": "port",

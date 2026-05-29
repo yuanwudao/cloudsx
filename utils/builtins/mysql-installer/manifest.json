@@ -15,7 +15,7 @@
       "key": "root_password",
       "label": "Root 密码",
       "type": "string",
-      "default": "cloudsx2024"
+      "default": ""
     },
     {
       "key": "port",

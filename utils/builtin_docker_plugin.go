@@ -10,8 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
-
-	"github.com/nabin13862715183/cloudsx/config"
 )
 
 //go:embed builtins/docker-installer/*
@@ -61,8 +59,6 @@ func EnsureBuiltinDockerPlugin() error {
 	}
 	statusData, _ := json.MarshalIndent(status, "", "  ")
 	os.WriteFile(filepath.Join(destDir, "status.json"), statusData, 0644)
-
-	_ = config.Get()
 
 	return nil
 }

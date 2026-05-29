@@ -33,7 +33,13 @@
       "key": "default_password",
       "label": "默认密码",
       "type": "string",
-      "default": "cloudsx2024"
+      "default": ""
+    },
+    {
+      "key": "data_dir",
+      "label": "数据目录",
+      "type": "string",
+      "default": "/opt/cloudsx-rabbitmq/data"
     }
   ],
   "requirements": {

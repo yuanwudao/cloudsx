@@ -27,7 +27,7 @@
       "key": "token",
       "label": "认证令牌",
       "type": "string",
-      "default": "cloudsx2024"
+      "default": ""
     }
   ],
   "requirements": {

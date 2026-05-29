@@ -33,7 +33,7 @@
       "key": "db_password",
       "label": "数据库密码",
       "type": "string",
-      "default": "cloudsx2024"
+      "default": ""
     }
   ],
   "requirements": {

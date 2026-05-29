@@ -28,6 +28,12 @@
       "label": "最大内存",
       "type": "string",
       "default": "256mb"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据目录",
+      "type": "string",
+      "default": "/opt/cloudsx-redis/data"
     }
   ],
   "requirements": {

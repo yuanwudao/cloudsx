@@ -33,13 +33,13 @@
       "key": "dashboard_password",
       "label": "仪表盘密码",
       "type": "string",
-      "default": "cloudsx2024"
+      "default": ""
     },
     {
       "key": "token",
       "label": "认证令牌",
       "type": "string",
-      "default": "cloudsx2024"
+      "default": ""
     }
   ],
   "requirements": {

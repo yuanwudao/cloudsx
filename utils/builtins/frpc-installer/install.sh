@@ -37,6 +37,7 @@ serverPort = $SERVER_PORT
 auth.method = "token"
 auth.token = "$TOKEN"
 EOF
+chmod 600 /opt/cloudsx-frpc/frpc.toml
 
 echo "frpc 配置文件已生成: /opt/cloudsx-frpc/frpc.toml"
 

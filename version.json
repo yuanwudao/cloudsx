@@ -1,10 +1,10 @@
 {
-    "version": "0.15.40",
-    "changelog": "修复FTP模块审计问题：传输日志统计逻辑、分页参数校验、vsftpd用户目录配置、默认分页限制统一",
+    "version": "0.15.41",
+    "changelog": "添加25个外部Docker插件及通用插件基础设施；修复插件管理安全漏洞与竞态条件；修复Docker插件安装脚本端口不一致、密码明文泄露及容器名规范；Elasticsearch启用安全模式、Consul切换为server模式；FRP配置权限加固及端口映射修复；统一插件镜像版本锁定",
     "platforms": {
         "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.40-linux-amd64.tar.gz",
-            "hash": "f269751b9fd0d7570b2ea5f80fad4c342f4c202cb54fe74576f58709669ea74f"
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.41-linux-amd64.tar.gz",
+            "hash": "addd37b6addea231994be3eb48f1af6fa3f5d3e90be597fa6d77890b6c70998e"
         }
     }
 }

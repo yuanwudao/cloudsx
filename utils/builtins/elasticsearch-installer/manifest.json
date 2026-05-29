@@ -1,0 +1,43 @@
+{
+  "id": "elasticsearch-installer",
+  "name": "Elasticsearch",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Elasticsearch 8.12 搜索引擎，支持全文检索和数据分析",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "http_port",
+      "label": "HTTP 端口",
+      "type": "string",
+      "default": "9200"
+    },
+    {
+      "key": "transport_port",
+      "label": "Transport 端口",
+      "type": "string",
+      "default": "9300"
+    },
+    {
+      "key": "heap_size",
+      "label": "JVM 堆内存",
+      "type": "string",
+      "default": "512m"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据存储目录",
+      "type": "string",
+      "default": "/opt/cloudsx-elasticsearch/data"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "rabbitmq-installer",
+  "name": "RabbitMQ",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 RabbitMQ 消息队列，自带 Web 管理界面",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "amqp_port",
+      "label": "AMQP 端口",
+      "type": "string",
+      "default": "5672"
+    },
+    {
+      "key": "management_port",
+      "label": "管理界面端口",
+      "type": "string",
+      "default": "15672"
+    },
+    {
+      "key": "default_user",
+      "label": "默认用户名",
+      "type": "string",
+      "default": "admin"
+    },
+    {
+      "key": "default_password",
+      "label": "默认密码",
+      "type": "string",
+      "default": "cloudsx2024"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "kibana-installer",
+  "name": "Kibana",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Kibana 8.12 可视化平台，配合 Elasticsearch 使用",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "port",
+      "label": "Web 端口",
+      "type": "string",
+      "default": "5601"
+    },
+    {
+      "key": "elasticsearch_url",
+      "label": "Elasticsearch 地址",
+      "type": "string",
+      "default": "http://cloudsx-elasticsearch:9200"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

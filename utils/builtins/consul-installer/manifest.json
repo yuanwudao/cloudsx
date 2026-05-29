@@ -1,0 +1,31 @@
+{
+  "id": "consul-installer",
+  "name": "Consul",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Consul 服务发现与配置管理工具",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "http_port",
+      "label": "HTTP 端口",
+      "type": "string",
+      "default": "8500"
+    },
+    {
+      "key": "dns_port",
+      "label": "DNS 端口",
+      "type": "string",
+      "default": "8600"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

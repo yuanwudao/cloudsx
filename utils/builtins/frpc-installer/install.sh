@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-frpc"
-IMAGE="snowdreamtech/frpc:latest"
+IMAGE="snowdreamtech/frpc:0.61.1"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
@@ -90,7 +90,6 @@ docker_run_with_fix() {
     if output=$(docker run -d \
         --name "$CONTAINER_NAME" \
         --restart unless-stopped \
-        --network host \
         -v /opt/cloudsx-frpc/frpc.toml:/etc/frp/frpc.toml \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" 2>&1); then
@@ -101,7 +100,6 @@ docker_run_with_fix() {
         docker run -d \
             --name "$CONTAINER_NAME" \
             --restart unless-stopped \
-            --network host \
             -v /opt/cloudsx-frpc/frpc.toml:/etc/frp/frpc.toml \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE"

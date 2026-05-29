@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-frps"
-IMAGE="snowdreamtech/frps:latest"
+IMAGE="snowdreamtech/frps:0.61.1"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
@@ -54,6 +54,7 @@ webServer.port = $DASHBOARD_PORT
 webServer.user = "$DASHBOARD_USER"
 webServer.password = "$DASHBOARD_PASSWORD"
 EOF
+chmod 600 /opt/cloudsx-frps/frps.toml
 
 echo "frps 配置文件已生成: /opt/cloudsx-frps/frps.toml"
 
@@ -107,7 +108,8 @@ docker_run_with_fix() {
     if output=$(docker run -d \
         --name "$CONTAINER_NAME" \
         --restart unless-stopped \
-        --network host \
+        -p "${BIND_PORT}:${BIND_PORT}" \
+        -p "${DASHBOARD_PORT}:${DASHBOARD_PORT}" \
         -v /opt/cloudsx-frps/frps.toml:/etc/frp/frps.toml \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" 2>&1); then
@@ -118,7 +120,8 @@ docker_run_with_fix() {
         docker run -d \
             --name "$CONTAINER_NAME" \
             --restart unless-stopped \
-            --network host \
+            -p "${BIND_PORT}:${BIND_PORT}" \
+            -p "${DASHBOARD_PORT}:${DASHBOARD_PORT}" \
             -v /opt/cloudsx-frps/frps.toml:/etc/frp/frps.toml \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE"

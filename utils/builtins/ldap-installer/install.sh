@@ -11,7 +11,7 @@ DOMAIN="${PLUGIN_DOMAIN:-example.org}"
 ADMIN_PASSWORD="${PLUGIN_ADMIN_PASSWORD:-}"
 PORT="${PLUGIN_PORT:-389}"
 SSL_PORT="${PLUGIN_SSL_PORT:-636}"
-DATA_DIR="/opt/cloudsx-ldap/data"
+DATA_DIR="${PLUGIN_DATA_DIR:-/opt/cloudsx-ldap/data}"
 CONFIG_DIR="/opt/cloudsx-ldap/config"
 
 generate_password() {
@@ -23,6 +23,7 @@ if [ -f "$CONFIG_FILE" ]; then
     ADMIN_PASSWORD=$(grep -o '"admin_password"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$ADMIN_PASSWORD")
     PORT=$(grep -o '"port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | head -1 | cut -d'"' -f4 || echo "$PORT")
     SSL_PORT=$(grep -o '"ssl_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$SSL_PORT")
+    DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DATA_DIR")
 fi
 
 if [ -z "$ADMIN_PASSWORD" ]; then

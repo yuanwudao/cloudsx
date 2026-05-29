@@ -6,7 +6,7 @@ IMAGE="wordpress:latest"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
-PORT="${PLUGIN_PORT:-8080}"
+PORT="${PLUGIN_PORT:-8082}"
 DB_HOST="${PLUGIN_DB_HOST:-cloudsx-mysql}"
 DB_USER="${PLUGIN_DB_USER:-root}"
 DB_PASSWORD="${PLUGIN_DB_PASSWORD:-}"

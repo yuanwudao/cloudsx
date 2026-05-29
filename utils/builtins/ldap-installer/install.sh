@@ -8,17 +8,28 @@ IMAGE="osixia/openldap:1.5.0"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
 DOMAIN="${PLUGIN_DOMAIN:-example.org}"
-ADMIN_PASSWORD="${PLUGIN_ADMIN_PASSWORD:-cloudsx2024}"
+ADMIN_PASSWORD="${PLUGIN_ADMIN_PASSWORD:-}"
 PORT="${PLUGIN_PORT:-389}"
 SSL_PORT="${PLUGIN_SSL_PORT:-636}"
 DATA_DIR="/opt/cloudsx-ldap/data"
 CONFIG_DIR="/opt/cloudsx-ldap/config"
+
+generate_password() {
+    tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
+}
 
 if [ -f "$CONFIG_FILE" ]; then
     DOMAIN=$(grep -o '"domain"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DOMAIN")
     ADMIN_PASSWORD=$(grep -o '"admin_password"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$ADMIN_PASSWORD")
     PORT=$(grep -o '"port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | head -1 | cut -d'"' -f4 || echo "$PORT")
     SSL_PORT=$(grep -o '"ssl_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$SSL_PORT")
+fi
+
+if [ -z "$ADMIN_PASSWORD" ]; then
+    ADMIN_PASSWORD=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"admin_password\"[[:space:]]*:[[:space:]]*\"\"/\"admin_password\": \"$ADMIN_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+    fi
 fi
 
 mkdir -p "$DATA_DIR" "$CONFIG_DIR"

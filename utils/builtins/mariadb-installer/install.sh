@@ -6,7 +6,7 @@ IMAGE="mariadb:11"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
-ROOT_PASSWORD="${PLUGIN_ROOT_PASSWORD:-cloudsx2024}"
+ROOT_PASSWORD="${PLUGIN_ROOT_PASSWORD:-}"
 PORT="${PLUGIN_PORT:-3307}"
 DATA_DIR="${PLUGIN_DATA_DIR:-/opt/cloudsx-mariadb/data}"
 MAX_CONNECTIONS="${PLUGIN_MAX_CONNECTIONS:-151}"
@@ -16,6 +16,17 @@ if [ -f "$CONFIG_FILE" ]; then
     PORT=$(grep -o '"port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | head -1 | cut -d'"' -f4 || echo "$PORT")
     DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DATA_DIR")
     MAX_CONNECTIONS=$(grep -o '"max_connections"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$MAX_CONNECTIONS")
+fi
+
+generate_password() {
+    tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
+}
+
+if [ -z "$ROOT_PASSWORD" ]; then
+    ROOT_PASSWORD=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"root_password\"[[:space:]]*:[[:space:]]*\"\"/\"root_password\": \"$ROOT_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+    fi
 fi
 
 mkdir -p "$DATA_DIR"

@@ -8,12 +8,23 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
 SERVER_ADDR="${PLUGIN_SERVER_ADDR:-your-server-ip}"
 SERVER_PORT="${PLUGIN_SERVER_PORT:-7000}"
-TOKEN="${PLUGIN_TOKEN:-cloudsx2024}"
+TOKEN="${PLUGIN_TOKEN:-}"
+
+generate_password() {
+    tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
+}
 
 if [ -f "$CONFIG_FILE" ]; then
     SERVER_ADDR=$(grep -o '"server_addr"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$SERVER_ADDR")
     SERVER_PORT=$(grep -o '"server_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$SERVER_PORT")
     TOKEN=$(grep -o '"token"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$TOKEN")
+fi
+
+if [ -z "$TOKEN" ]; then
+    TOKEN=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"token\"[[:space:]]*:[[:space:]]*\"\"/\"token\": \"$TOKEN\"/" "$CONFIG_FILE" 2>/dev/null || true
+    fi
 fi
 
 mkdir -p /opt/cloudsx-frpc

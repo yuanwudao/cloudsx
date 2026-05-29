@@ -9,13 +9,24 @@ CONFIG_FILE="$SCRIPT_DIR/config.json"
 PORT="${PLUGIN_PORT:-8080}"
 DB_HOST="${PLUGIN_DB_HOST:-cloudsx-mysql}"
 DB_USER="${PLUGIN_DB_USER:-root}"
-DB_PASSWORD="${PLUGIN_DB_PASSWORD:-cloudsx2024}"
+DB_PASSWORD="${PLUGIN_DB_PASSWORD:-}"
+
+generate_password() {
+    tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
+}
 
 if [ -f "$CONFIG_FILE" ]; then
     PORT=$(grep -o '"port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$PORT")
     DB_HOST=$(grep -o '"db_host"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DB_HOST")
     DB_USER=$(grep -o '"db_user"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DB_USER")
     DB_PASSWORD=$(grep -o '"db_password"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DB_PASSWORD")
+fi
+
+if [ -z "$DB_PASSWORD" ]; then
+    DB_PASSWORD=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"db_password\"[[:space:]]*:[[:space:]]*\"\"/\"db_password\": \"$DB_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+    fi
 fi
 
 mkdir -p /opt/cloudsx-wordpress/html

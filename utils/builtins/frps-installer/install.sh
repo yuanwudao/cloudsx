@@ -9,8 +9,12 @@ CONFIG_FILE="$SCRIPT_DIR/config.json"
 BIND_PORT="${PLUGIN_BIND_PORT:-7000}"
 DASHBOARD_PORT="${PLUGIN_DASHBOARD_PORT:-7500}"
 DASHBOARD_USER="${PLUGIN_DASHBOARD_USER:-admin}"
-DASHBOARD_PASSWORD="${PLUGIN_DASHBOARD_PASSWORD:-cloudsx2024}"
-TOKEN="${PLUGIN_TOKEN:-cloudsx2024}"
+DASHBOARD_PASSWORD="${PLUGIN_DASHBOARD_PASSWORD:-}"
+TOKEN="${PLUGIN_TOKEN:-}"
+
+generate_password() {
+    tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
+}
 
 if [ -f "$CONFIG_FILE" ]; then
     BIND_PORT=$(grep -o '"bind_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$BIND_PORT")
@@ -18,6 +22,20 @@ if [ -f "$CONFIG_FILE" ]; then
     DASHBOARD_USER=$(grep -o '"dashboard_user"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DASHBOARD_USER")
     DASHBOARD_PASSWORD=$(grep -o '"dashboard_password"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DASHBOARD_PASSWORD")
     TOKEN=$(grep -o '"token"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$TOKEN")
+fi
+
+if [ -z "$DASHBOARD_PASSWORD" ]; then
+    DASHBOARD_PASSWORD=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"dashboard_password\"[[:space:]]*:[[:space:]]*\"\"/\"dashboard_password\": \"$DASHBOARD_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+    fi
+fi
+
+if [ -z "$TOKEN" ]; then
+    TOKEN=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"token\"[[:space:]]*:[[:space:]]*\"\"/\"token\": \"$TOKEN\"/" "$CONFIG_FILE" 2>/dev/null || true
+    fi
 fi
 
 mkdir -p /opt/cloudsx-frps

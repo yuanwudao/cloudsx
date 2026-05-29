@@ -10,14 +10,25 @@ CONFIG_FILE="$SCRIPT_DIR/config.json"
 AMQP_PORT="${PLUGIN_AMQP_PORT:-5672}"
 MANAGEMENT_PORT="${PLUGIN_MANAGEMENT_PORT:-15672}"
 DEFAULT_USER="${PLUGIN_DEFAULT_USER:-admin}"
-DEFAULT_PASSWORD="${PLUGIN_DEFAULT_PASSWORD:-cloudsx2024}"
+DEFAULT_PASSWORD="${PLUGIN_DEFAULT_PASSWORD:-}"
 DATA_DIR="/opt/cloudsx-rabbitmq/data"
+
+generate_password() {
+    tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
+}
 
 if [ -f "$CONFIG_FILE" ]; then
     AMQP_PORT=$(grep -o '"amqp_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$AMQP_PORT")
     MANAGEMENT_PORT=$(grep -o '"management_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$MANAGEMENT_PORT")
     DEFAULT_USER=$(grep -o '"default_user"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DEFAULT_USER")
     DEFAULT_PASSWORD=$(grep -o '"default_password"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DEFAULT_PASSWORD")
+fi
+
+if [ -z "$DEFAULT_PASSWORD" ]; then
+    DEFAULT_PASSWORD=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"default_password\"[[:space:]]*:[[:space:]]*\"\"/\"default_password\": \"$DEFAULT_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+    fi
 fi
 
 mkdir -p "$DATA_DIR"

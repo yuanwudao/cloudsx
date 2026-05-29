@@ -8,8 +8,7 @@
     "install": "install.sh",
     "start": "start.sh",
     "stop": "stop.sh",
-    "uninstall": "uninstall.sh",
-    "config": "config.sh"
+    "uninstall": "uninstall.sh"
   },
   "config": [
     {

@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "基于 Docker 部署的 Python 3.12 运行环境，可通过终端执行 Python 脚本",
   "author": "外部插件",
+  "category": "开发工具",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

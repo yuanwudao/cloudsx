@@ -25,7 +25,8 @@ Go + Gin server management panel (v0.14.2). All user-facing strings are in Chine
 - **`controllers/`** — Thin Gin HTTP handlers. Bind JSON, call model/utils, return responses. Constructed via `New*Controller()` functions.
 - **`routes/`** — Route registration and middleware. `router_registry.go` is the hub that wires everything. Package declares `package routers` but the directory is `routes/`.
 - **`utils/`** — System-level helpers: Docker Engine API, nginx config parsing, iptables, crontab, file ops, WebSocket terminal (gorilla/websocket + pty), gopsutil monitoring.
-- **`web/`** — Pre-built SPA frontend (not built from source here). Served as static files under a configurable security path prefix.
+- **`frontend/`** — Vue 3 + Element Plus SPA source code. Build output goes to `web/`.
+- **`web/`** — Pre-built SPA frontend (compiled from `frontend/`). Served as static files under a configurable security path prefix.
 
 ### Data Flow
 

@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "一键安装、启动和停止 Iptables 防火墙，安全组功能依赖此插件",
   "author": "内置插件",
+  "category": "网络工具",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

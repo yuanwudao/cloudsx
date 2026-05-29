@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "一键安装、启动、停止和卸载 Nginx，支持 CentOS/Ubuntu/Debian 等 Linux 发行版",
   "author": "内置插件",
+  "category": "Web服务",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

@@ -43,6 +43,7 @@ type PluginManifest struct {
 	Version      string              `json:"version"`
 	Description  string              `json:"description"`
 	Author       string              `json:"author"`
+	Category     string              `json:"category"`
 	Scripts      map[string]string   `json:"scripts"`
 	Config       []PluginConfigField `json:"config"`
 	Requirements *PluginRequirements `json:"requirements"`
@@ -74,6 +75,7 @@ type PluginInfo struct {
 	Version     string              `json:"version"`
 	Description string              `json:"description"`
 	Author      string              `json:"author"`
+	Category    string              `json:"category"`
 	Status      string              `json:"status"`
 	PID         int                 `json:"pid"`
 	Installed   bool                `json:"installed"`
@@ -220,6 +222,7 @@ func ListPlugins() ([]PluginInfo, error) {
 				Version:     m.Version,
 				Description: m.Description,
 				Author:      m.Author,
+				Category:    m.Category,
 				Status:      checkAliveStatus(id),
 				Installed:   installed,
 				Config:      m.Config,

@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "基于 Docker 部署的 MongoDB 7 文档型数据库",
   "author": "外部插件",
+  "category": "数据库",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

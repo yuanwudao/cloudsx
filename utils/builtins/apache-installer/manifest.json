@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "基于 Docker 部署的 Apache HTTP Server 2.4 Web 服务器",
   "author": "外部插件",
+  "category": "Web服务",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

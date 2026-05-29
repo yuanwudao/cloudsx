@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "基于 Docker 部署的 FRP 服务端（frps），支持内网穿透",
   "author": "外部插件",
+  "category": "网络工具",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

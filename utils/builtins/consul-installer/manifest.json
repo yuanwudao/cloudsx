@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "基于 Docker 部署的 Consul 服务发现与配置管理工具",
   "author": "外部插件",
+  "category": "基础设施",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

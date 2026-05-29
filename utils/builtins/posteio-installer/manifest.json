@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "基于 Docker 部署的 Poste.io 邮件服务器，支持 SMTP/IMAP/POP3/Webmail/反垃圾邮件等功能",
   "author": "外部插件",
+  "category": "网络工具",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

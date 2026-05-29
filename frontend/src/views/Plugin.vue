@@ -5,8 +5,15 @@
                 <span style="font-size:16px;font-weight:bold">插件管理</span>
                 <el-button type="primary" @click="installDialog = true">安装插件</el-button>
             </div>
-            <el-row :gutter="16">
-                <el-col :span="8" v-for="p in plugins" :key="p.id" style="margin-bottom:16px">
+            <el-tabs v-model="activeCategory" @tab-change="onCategoryChange">
+                <el-tab-pane v-for="cat in categories" :key="cat.key" :label="cat.label" :name="cat.key">
+                    <template #label>
+                        <span>{{ cat.label }} <el-badge :value="getCategoryCount(cat.key)" type="info" :hidden="getCategoryCount(cat.key) === 0" /></span>
+                    </template>
+                </el-tab-pane>
+            </el-tabs>
+            <el-row :gutter="16" style="margin-top:8px">
+                <el-col :span="8" v-for="p in filteredPlugins" :key="p.id" style="margin-bottom:16px">
                     <el-card shadow="hover" class="plugin-card">
                         <div style="display:flex;flex-direction:column;height:100%">
                             <div style="display:flex;justify-content:space-between;align-items:center">
@@ -31,7 +38,7 @@
                     </el-card>
                 </el-col>
             </el-row>
-            <el-empty v-if="plugins.length === 0" description="暂无插件" />
+            <el-empty v-if="filteredPlugins.length === 0" description="暂无插件" />
         </el-card>
 
         <el-dialog v-model="installDialog" title="安装插件" width="500px">
@@ -76,12 +83,34 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import api from '@/utils/api.js';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
 const plugins = ref([]);
 const loading = ref(false);
+const activeCategory = ref('all');
+
+const categories = [
+    { key: 'all', label: '全部' },
+    { key: '数据库', label: '数据库' },
+    { key: 'Web服务', label: 'Web服务' },
+    { key: '基础设施', label: '基础设施' },
+    { key: '网络工具', label: '网络工具' },
+    { key: '开发工具', label: '开发工具' },
+];
+
+const filteredPlugins = computed(() => {
+    if (activeCategory.value === 'all') return plugins.value;
+    return plugins.value.filter(p => p.category === activeCategory.value);
+});
+
+const getCategoryCount = (key) => {
+    if (key === 'all') return plugins.value.length;
+    return plugins.value.filter(p => p.category === key).length;
+};
+
+const onCategoryChange = () => {};
 const installDialog = ref(false);
 const installURL = ref('');
 const installing = ref(false);

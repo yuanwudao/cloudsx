@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "基于 Docker 部署的 Qdrant 向量数据库，支持高性能向量相似度搜索",
   "author": "外部插件",
+  "category": "数据库",
   "scripts": {
     "install": "install.sh",
     "start": "start.sh",

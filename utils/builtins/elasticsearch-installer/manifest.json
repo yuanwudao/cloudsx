@@ -34,6 +34,12 @@
       "label": "数据存储目录",
       "type": "string",
       "default": "/opt/cloudsx-elasticsearch/data"
+    },
+    {
+      "key": "password",
+      "label": "Elasticsearch 密码",
+      "type": "password",
+      "default": ""
     }
   ],
   "requirements": {

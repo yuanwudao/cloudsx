@@ -32,6 +32,13 @@ fi
 
 mkdir -p "$DATA_DIR"
 
+# 将敏感信息写入env文件，避免通过docker inspect泄露密码
+ENV_FILE="$DATA_DIR/.env"
+cat > "$ENV_FILE" <<ENVEOF
+MYSQL_ROOT_PASSWORD=$ROOT_PASSWORD
+ENVEOF
+chmod 600 "$ENV_FILE"
+
 # 检查容器是否已存在
 if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
     echo "MySQL 容器已存在"
@@ -85,7 +92,7 @@ docker_run_with_fix() {
         --restart unless-stopped \
         -p "$PORT":3306 \
         -v "$DATA_DIR":/var/lib/mysql \
-        -e "MYSQL_ROOT_PASSWORD=$ROOT_PASSWORD" \
+        --env-file "$ENV_FILE" \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" \
         --max-connections="$MAX_CONNECTIONS" \
@@ -100,7 +107,7 @@ docker_run_with_fix() {
             --restart unless-stopped \
             -p "$PORT":3306 \
             -v "$DATA_DIR":/var/lib/mysql \
-            -e "MYSQL_ROOT_PASSWORD=$ROOT_PASSWORD" \
+            --env-file "$ENV_FILE" \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE" \
             --max-connections="$MAX_CONNECTIONS" \

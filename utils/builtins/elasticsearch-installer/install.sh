@@ -11,12 +11,26 @@ HTTP_PORT="${PLUGIN_HTTP_PORT:-9200}"
 TRANSPORT_PORT="${PLUGIN_TRANSPORT_PORT:-9300}"
 HEAP_SIZE="${PLUGIN_HEAP_SIZE:-512m}"
 DATA_DIR="${PLUGIN_DATA_DIR:-/opt/cloudsx-elasticsearch/data}"
+ELASTIC_PASSWORD="${PLUGIN_PASSWORD:-}"
 
 if [ -f "$CONFIG_FILE" ]; then
     HTTP_PORT=$(grep -o '"http_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$HTTP_PORT")
     TRANSPORT_PORT=$(grep -o '"transport_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$TRANSPORT_PORT")
     HEAP_SIZE=$(grep -o '"heap_size"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$HEAP_SIZE")
     DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DATA_DIR")
+    ELASTIC_PASSWORD=$(grep -o '"password"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | head -1 | cut -d'"' -f4 || echo "$ELASTIC_PASSWORD")
+fi
+
+generate_password() {
+    tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
+}
+
+if [ -z "$ELASTIC_PASSWORD" ]; then
+    ELASTIC_PASSWORD=$(generate_password)
+    if [ -f "$CONFIG_FILE" ]; then
+        sed -i "s/\"password\"[[:space:]]*:[[:space:]]*\"\"/\"password\": \"$ELASTIC_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
+    fi
 fi
 
 mkdir -p "$DATA_DIR"
@@ -76,7 +90,9 @@ docker_run_with_fix() {
         -p "$TRANSPORT_PORT":9300 \
         -v "$DATA_DIR":/usr/share/elasticsearch/data \
         -e "discovery.type=single-node" \
-        -e "xpack.security.enabled=false" \
+        -e "xpack.security.enabled=true" \
+        -e "xpack.security.http.ssl.enabled=false" \
+        -e "ELASTIC_PASSWORD=$ELASTIC_PASSWORD" \
         -e "ES_JAVA_OPTS=-Xms${HEAP_SIZE} -Xmx${HEAP_SIZE}" \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" 2>&1); then
@@ -91,7 +107,9 @@ docker_run_with_fix() {
             -p "$TRANSPORT_PORT":9300 \
             -v "$DATA_DIR":/usr/share/elasticsearch/data \
             -e "discovery.type=single-node" \
-            -e "xpack.security.enabled=false" \
+            -e "xpack.security.enabled=true" \
+            -e "xpack.security.http.ssl.enabled=false" \
+            -e "ELASTIC_PASSWORD=$ELASTIC_PASSWORD" \
             -e "ES_JAVA_OPTS=-Xms${HEAP_SIZE} -Xmx${HEAP_SIZE}" \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE"

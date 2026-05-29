@@ -32,6 +32,13 @@ fi
 
 mkdir -p /opt/cloudsx-wordpress/html
 
+# 将敏感信息写入env文件，避免通过docker inspect泄露密码
+ENV_FILE="/opt/cloudsx-wordpress/.env"
+cat > "$ENV_FILE" <<ENVEOF
+WORDPRESS_DB_PASSWORD=$DB_PASSWORD
+ENVEOF
+chmod 600 "$ENV_FILE"
+
 if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
     echo "WordPress 容器已存在"
     exit 0
@@ -86,7 +93,7 @@ docker_run_with_fix() {
         -v /opt/cloudsx-wordpress/html:/var/www/html \
         -e "WORDPRESS_DB_HOST=$DB_HOST" \
         -e "WORDPRESS_DB_USER=$DB_USER" \
-        -e "WORDPRESS_DB_PASSWORD=$DB_PASSWORD" \
+        --env-file "$ENV_FILE" \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" 2>&1); then
         return 0
@@ -100,7 +107,7 @@ docker_run_with_fix() {
             -v /opt/cloudsx-wordpress/html:/var/www/html \
             -e "WORDPRESS_DB_HOST=$DB_HOST" \
             -e "WORDPRESS_DB_USER=$DB_USER" \
-            -e "WORDPRESS_DB_PASSWORD=$DB_PASSWORD" \
+            --env-file "$ENV_FILE" \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE"
         return $?

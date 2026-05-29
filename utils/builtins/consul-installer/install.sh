@@ -76,7 +76,7 @@ docker_run_with_fix() {
         -v "$DATA_DIR":/consul/data \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" \
-        agent -dev -client=0.0.0.0 2>&1); then
+        agent -server -bootstrap-expect=1 -ui -client=0.0.0.0 2>&1); then
         return 0
     fi
     if echo "$output" | grep -q "No chain/target/match by that name"; then
@@ -90,7 +90,7 @@ docker_run_with_fix() {
             -v "$DATA_DIR":/consul/data \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE" \
-            agent -dev -client=0.0.0.0
+            agent -server -bootstrap-expect=1 -ui -client=0.0.0.0
         return $?
     fi
     echo "$output"

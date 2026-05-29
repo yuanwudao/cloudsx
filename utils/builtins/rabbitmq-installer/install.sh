@@ -35,6 +35,14 @@ fi
 
 mkdir -p "$DATA_DIR"
 
+# 将敏感信息写入env文件，避免通过docker inspect泄露密码
+ENV_FILE="$DATA_DIR/.env"
+cat > "$ENV_FILE" <<ENVEOF
+RABBITMQ_DEFAULT_USER=${DEFAULT_USER}
+RABBITMQ_DEFAULT_PASS=${DEFAULT_PASSWORD}
+ENVEOF
+chmod 600 "$ENV_FILE"
+
 # 检查容器是否已存在
 if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
     echo "RabbitMQ 容器已存在"
@@ -89,8 +97,7 @@ docker_run_with_fix() {
         -p "$AMQP_PORT":5672 \
         -p "$MANAGEMENT_PORT":15672 \
         -v "$DATA_DIR":/var/lib/rabbitmq \
-        -e "RABBITMQ_DEFAULT_USER=${DEFAULT_USER}" \
-        -e "RABBITMQ_DEFAULT_PASS=${DEFAULT_PASSWORD}" \
+        --env-file "$ENV_FILE" \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" 2>&1); then
         return 0
@@ -103,8 +110,7 @@ docker_run_with_fix() {
             -p "$AMQP_PORT":5672 \
             -p "$MANAGEMENT_PORT":15672 \
             -v "$DATA_DIR":/var/lib/rabbitmq \
-            -e "RABBITMQ_DEFAULT_USER=${DEFAULT_USER}" \
-            -e "RABBITMQ_DEFAULT_PASS=${DEFAULT_PASSWORD}" \
+            --env-file "$ENV_FILE" \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE"
         return $?

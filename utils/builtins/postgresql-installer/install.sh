@@ -32,6 +32,13 @@ fi
 
 mkdir -p "$DATA_DIR"
 
+# 将敏感信息写入env文件，避免通过docker inspect泄露密码
+ENV_FILE="$DATA_DIR/.env"
+cat > "$ENV_FILE" <<ENVEOF
+POSTGRES_PASSWORD=$ROOT_PASSWORD
+ENVEOF
+chmod 600 "$ENV_FILE"
+
 # 检查容器是否已存在
 if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
     echo "PostgreSQL 容器已存在"
@@ -85,7 +92,7 @@ docker_run_with_fix() {
         --restart unless-stopped \
         -p "$PORT":5432 \
         -v "$DATA_DIR":/var/lib/postgresql/data \
-        -e "POSTGRES_PASSWORD=$ROOT_PASSWORD" \
+        --env-file "$ENV_FILE" \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" \
         -c max_connections="$MAX_CONNECTIONS" 2>&1); then
@@ -98,7 +105,7 @@ docker_run_with_fix() {
             --restart unless-stopped \
             -p "$PORT":5432 \
             -v "$DATA_DIR":/var/lib/postgresql/data \
-            -e "POSTGRES_PASSWORD=$ROOT_PASSWORD" \
+            --env-file "$ENV_FILE" \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE" \
             -c max_connections="$MAX_CONNECTIONS"

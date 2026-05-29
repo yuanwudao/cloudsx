@@ -17,7 +17,7 @@ import (
 var externalPluginsFS embed.FS
 
 var dockerPluginRegistry = map[string]string{
-	"posteio-installer":       "posteio",
+	"posteio-installer":       "cloudsx-posteio",
 	"mysql-installer":         "cloudsx-mysql",
 	"php-installer":           "cloudsx-php",
 	"python-installer":        "cloudsx-python",

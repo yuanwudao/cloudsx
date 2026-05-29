@@ -7,7 +7,7 @@ IMAGE="minio/minio:latest"
 # 读取配置（优先使用环境变量，由 Go 层通过 buildEnvVars 注入）
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
-API_PORT="${PLUGIN_API_PORT:-9000}"
+API_PORT="${PLUGIN_API_PORT:-9002}"
 CONSOLE_PORT="${PLUGIN_CONSOLE_PORT:-9001}"
 ROOT_USER="${PLUGIN_ROOT_USER:-minioadmin}"
 ROOT_PASSWORD="${PLUGIN_ROOT_PASSWORD:-}"
@@ -29,6 +29,7 @@ if [ -z "$ROOT_PASSWORD" ]; then
     ROOT_PASSWORD=$(generate_password)
     if [ -f "$CONFIG_FILE" ]; then
         sed -i "s/\"root_password\"[[:space:]]*:[[:space:]]*\"\"/\"root_password\": \"$ROOT_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
     fi
 fi
 
@@ -121,4 +122,4 @@ echo "MinIO 安装完成"
 echo "API 地址: http://localhost:${API_PORT}"
 echo "Console 地址: http://localhost:${CONSOLE_PORT}"
 echo "用户名: ${ROOT_USER}"
-echo "密码: ${ROOT_PASSWORD}"
+echo "密码: 已保存到配置文件"

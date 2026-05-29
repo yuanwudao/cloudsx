@@ -30,6 +30,7 @@ if [ -z "$ADMIN_PASSWORD" ]; then
     ADMIN_PASSWORD=$(generate_password)
     if [ -f "$CONFIG_FILE" ]; then
         sed -i "s/\"admin_password\"[[:space:]]*:[[:space:]]*\"\"/\"admin_password\": \"$ADMIN_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
     fi
 fi
 

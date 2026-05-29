@@ -26,6 +26,7 @@ if [ -z "$ROOT_PASSWORD" ]; then
     ROOT_PASSWORD=$(generate_password)
     if [ -f "$CONFIG_FILE" ]; then
         sed -i "s/\"root_password\"[[:space:]]*:[[:space:]]*\"\"/\"root_password\": \"$ROOT_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
     fi
 fi
 
@@ -111,4 +112,4 @@ echo "正在创建 MongoDB 容器..."
 docker_run_with_fix
 
 echo "MongoDB 安装完成"
-echo "连接信息: mongodb://$ROOT_USER:$ROOT_PASSWORD@127.0.0.1:$PORT"
+echo "连接信息: mongodb://$ROOT_USER:***@127.0.0.1:$PORT"

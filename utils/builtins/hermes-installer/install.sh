@@ -6,7 +6,7 @@ IMAGE="hermes/hermes:latest"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
-PORT="${PLUGIN_PORT:-8080}"
+PORT="${PLUGIN_PORT:-8081}"
 DATA_DIR="${PLUGIN_DATA_DIR:-/opt/cloudsx-hermes/data}"
 
 if [ -f "$CONFIG_FILE" ]; then

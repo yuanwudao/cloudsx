@@ -26,6 +26,7 @@ if [ -z "$ROOT_PASSWORD" ]; then
     ROOT_PASSWORD=$(generate_password)
     if [ -f "$CONFIG_FILE" ]; then
         sed -i "s/\"root_password\"[[:space:]]*:[[:space:]]*\"\"/\"root_password\": \"$ROOT_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
     fi
 fi
 

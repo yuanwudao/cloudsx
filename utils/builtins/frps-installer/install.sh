@@ -28,6 +28,7 @@ if [ -z "$DASHBOARD_PASSWORD" ]; then
     DASHBOARD_PASSWORD=$(generate_password)
     if [ -f "$CONFIG_FILE" ]; then
         sed -i "s/\"dashboard_password\"[[:space:]]*:[[:space:]]*\"\"/\"dashboard_password\": \"$DASHBOARD_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
     fi
 fi
 
@@ -35,6 +36,7 @@ if [ -z "$TOKEN" ]; then
     TOKEN=$(generate_password)
     if [ -f "$CONFIG_FILE" ]; then
         sed -i "s/\"token\"[[:space:]]*:[[:space:]]*\"\"/\"token\": \"$TOKEN\"/" "$CONFIG_FILE" 2>/dev/null || true
+        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
     fi
 fi
 
@@ -132,4 +134,4 @@ docker_run_with_fix
 echo "FRP 服务端安装完成"
 echo "绑定端口: $BIND_PORT"
 echo "仪表盘地址: http://localhost:$DASHBOARD_PORT"
-echo "仪表盘账号: $DASHBOARD_USER / $DASHBOARD_PASSWORD"
+echo "仪表盘账号: $DASHBOARD_USER / 已保存到配置文件"

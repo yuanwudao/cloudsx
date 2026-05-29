@@ -1,6 +1,6 @@
 #!/bin/bash
 set -e
-CONTAINER_NAME="posteio"
+CONTAINER_NAME="cloudsx-posteio"
 
 fix_iptables() {
     echo "检测到 iptables 链缺失，正在修复..."

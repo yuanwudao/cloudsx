@@ -29,6 +29,7 @@ if [ -z "$DEFAULT_PASSWORD" ]; then
     DEFAULT_PASSWORD=$(generate_password)
     if [ -f "$CONFIG_FILE" ]; then
         sed -i "s/\"default_password\"[[:space:]]*:[[:space:]]*\"\"/\"default_password\": \"$DEFAULT_PASSWORD\"/" "$CONFIG_FILE" 2>/dev/null || true
+        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
     fi
 fi
 
@@ -119,4 +120,4 @@ echo "RabbitMQ 安装完成"
 echo "AMQP 端口: ${AMQP_PORT}"
 echo "管理界面: http://localhost:${MANAGEMENT_PORT}"
 echo "用户名: ${DEFAULT_USER}"
-echo "密码: ${DEFAULT_PASSWORD}"
+echo "密码: 已保存到配置文件"

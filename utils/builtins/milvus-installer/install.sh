@@ -8,10 +8,12 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
 API_PORT="${PLUGIN_API_PORT:-19530}"
 DATA_DIR="${PLUGIN_DATA_DIR:-/opt/cloudsx-milvus/data}"
+METRICS_PORT="${PLUGIN_METRICS_PORT:-9091}"
 
 if [ -f "$CONFIG_FILE" ]; then
     API_PORT=$(grep -o '"api_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$API_PORT")
     DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DATA_DIR")
+    METRICS_PORT=$(grep -o '"metrics_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$METRICS_PORT")
 fi
 
 mkdir -p "$DATA_DIR"
@@ -68,7 +70,7 @@ docker_run_with_fix() {
         --name "$CONTAINER_NAME" \
         --restart unless-stopped \
         -p "$API_PORT":19530 \
-        -p 9091:9091 \
+        -p "$METRICS_PORT":9091 \
         -v "$DATA_DIR":/var/lib/milvus \
         -e "EMBEDDED_MILVUS=1" \
         -e "TZ=Asia/Shanghai" \
@@ -82,7 +84,7 @@ docker_run_with_fix() {
             --name "$CONTAINER_NAME" \
             --restart unless-stopped \
             -p "$API_PORT":19530 \
-            -p 9091:9091 \
+            -p "$METRICS_PORT":9091 \
             -v "$DATA_DIR":/var/lib/milvus \
             -e "EMBEDDED_MILVUS=1" \
             -e "TZ=Asia/Shanghai" \

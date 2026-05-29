@@ -22,6 +22,12 @@
       "label": "数据存储目录",
       "type": "string",
       "default": "/opt/cloudsx-milvus/data"
+    },
+    {
+      "key": "metrics_port",
+      "label": "监控端口",
+      "type": "string",
+      "default": "9091"
     }
   ],
   "requirements": {

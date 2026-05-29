@@ -9,11 +9,12 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"
 HTTP_PORT="${PLUGIN_HTTP_PORT:-8500}"
 DNS_PORT="${PLUGIN_DNS_PORT:-8600}"
-DATA_DIR="/opt/cloudsx-consul/data"
+DATA_DIR="${PLUGIN_DATA_DIR:-/opt/cloudsx-consul/data}"
 
 if [ -f "$CONFIG_FILE" ]; then
     HTTP_PORT=$(grep -o '"http_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$HTTP_PORT")
     DNS_PORT=$(grep -o '"dns_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DNS_PORT")
+    DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DATA_DIR")
 fi
 
 mkdir -p "$DATA_DIR"

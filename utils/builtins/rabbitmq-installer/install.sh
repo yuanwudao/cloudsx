@@ -11,7 +11,7 @@ AMQP_PORT="${PLUGIN_AMQP_PORT:-5672}"
 MANAGEMENT_PORT="${PLUGIN_MANAGEMENT_PORT:-15672}"
 DEFAULT_USER="${PLUGIN_DEFAULT_USER:-admin}"
 DEFAULT_PASSWORD="${PLUGIN_DEFAULT_PASSWORD:-}"
-DATA_DIR="/opt/cloudsx-rabbitmq/data"
+DATA_DIR="${PLUGIN_DATA_DIR:-/opt/cloudsx-rabbitmq/data}"
 
 generate_password() {
     tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 16 || cat /proc/sys/kernel/random/uuid | tr -d '-' | head -c 16
@@ -22,6 +22,7 @@ if [ -f "$CONFIG_FILE" ]; then
     MANAGEMENT_PORT=$(grep -o '"management_port"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$MANAGEMENT_PORT")
     DEFAULT_USER=$(grep -o '"default_user"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DEFAULT_USER")
     DEFAULT_PASSWORD=$(grep -o '"default_password"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DEFAULT_PASSWORD")
+    DATA_DIR=$(grep -o '"data_dir"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | cut -d'"' -f4 || echo "$DATA_DIR")
 fi
 
 if [ -z "$DEFAULT_PASSWORD" ]; then

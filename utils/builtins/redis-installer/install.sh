@@ -48,9 +48,9 @@ else
 fi
 
 # 构建 Redis 启动命令参数
-REDIS_CMD="redis-server --appendonly yes --maxmemory $MAXMEMORY --maxmemory-policy allkeys-lru"
+REDIS_CMD=(redis-server --appendonly yes --maxmemory "$MAXMEMORY" --maxmemory-policy allkeys-lru)
 if [ -n "$PASSWORD" ]; then
-    REDIS_CMD="$REDIS_CMD --requirepass $PASSWORD"
+    REDIS_CMD+=(--requirepass "$PASSWORD")
 fi
 
 fix_iptables() {
@@ -79,8 +79,7 @@ docker_run_with_fix() {
         -p "$PORT":6379 \
         -v "$DATA_DIR":/data \
         -e "TZ=Asia/Shanghai" \
-        "$IMAGE" \
-        $REDIS_CMD 2>&1); then
+        "$IMAGE" "${REDIS_CMD[@]}" 2>&1); then
         return 0
     fi
     if echo "$output" | grep -q "No chain/target/match by that name"; then
@@ -91,8 +90,7 @@ docker_run_with_fix() {
             -p "$PORT":6379 \
             -v "$DATA_DIR":/data \
             -e "TZ=Asia/Shanghai" \
-            "$IMAGE" \
-            $REDIS_CMD
+            "$IMAGE" "${REDIS_CMD[@]}"
         return $?
     fi
     echo "$output"

@@ -21,7 +21,7 @@
       "key": "http_port",
       "label": "Web 管理端口",
       "type": "string",
-      "default": "8080"
+      "default": "8280"
     },
     {
       "key": "https_port",

@@ -15,7 +15,7 @@
       "key": "api_port",
       "label": "API 端口",
       "type": "string",
-      "default": "9000"
+      "default": "9002"
     },
     {
       "key": "console_port",

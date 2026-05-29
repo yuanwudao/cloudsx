@@ -15,7 +15,7 @@
       "key": "port",
       "label": "访问端口",
       "type": "string",
-      "default": "8080"
+      "default": "8081"
     },
     {
       "key": "data_dir",

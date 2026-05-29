@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-phpmyadmin"
-IMAGE="phpmyadmin:latest"
+IMAGE="phpmyadmin:5.2"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"

@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-posteio"
-IMAGE="analogic/poste.io:latest"
+IMAGE="analogic/poste.io:2.11"
 
 # 读取配置（优先使用环境变量，由 Go 层通过 buildEnvVars 注入）
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

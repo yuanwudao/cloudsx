@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-minio"
-IMAGE="minio/minio:latest"
+IMAGE="minio/minio:RELEASE.2024-11-07T00-52-20Z"
 
 # 读取配置（优先使用环境变量，由 Go 层通过 buildEnvVars 注入）
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -34,6 +34,14 @@ if [ -z "$ROOT_PASSWORD" ]; then
 fi
 
 mkdir -p "$DATA_DIR"
+
+# 将敏感信息写入env文件，避免通过docker inspect泄露密码
+ENV_FILE="$DATA_DIR/.env"
+cat > "$ENV_FILE" <<ENVEOF
+MINIO_ROOT_USER=${ROOT_USER}
+MINIO_ROOT_PASSWORD=${ROOT_PASSWORD}
+ENVEOF
+chmod 600 "$ENV_FILE"
 
 # 检查容器是否已存在
 if docker ps -a --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
@@ -89,8 +97,7 @@ docker_run_with_fix() {
         -p "$API_PORT":9000 \
         -p "$CONSOLE_PORT":9001 \
         -v "$DATA_DIR":/data \
-        -e "MINIO_ROOT_USER=${ROOT_USER}" \
-        -e "MINIO_ROOT_PASSWORD=${ROOT_PASSWORD}" \
+        --env-file "$ENV_FILE" \
         -e "TZ=Asia/Shanghai" \
         "$IMAGE" \
         server /data --console-address ":9001" 2>&1); then
@@ -104,8 +111,7 @@ docker_run_with_fix() {
             -p "$API_PORT":9000 \
             -p "$CONSOLE_PORT":9001 \
             -v "$DATA_DIR":/data \
-            -e "MINIO_ROOT_USER=${ROOT_USER}" \
-            -e "MINIO_ROOT_PASSWORD=${ROOT_PASSWORD}" \
+            --env-file "$ENV_FILE" \
             -e "TZ=Asia/Shanghai" \
             "$IMAGE" \
             server /data --console-address ":9001"

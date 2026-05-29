@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-qdrant"
-IMAGE="qdrant/qdrant:latest"
+IMAGE="qdrant/qdrant:v1.12.1"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"

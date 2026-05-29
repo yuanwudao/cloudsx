@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-milvus"
-IMAGE="milvusdb/milvus:latest"
+IMAGE="milvusdb/milvus:v2.4.17"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"

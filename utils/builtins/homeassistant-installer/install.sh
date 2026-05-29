@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-homeassistant"
-IMAGE="homeassistant/home-assistant:latest"
+IMAGE="homeassistant/home-assistant:2024.12"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"

@@ -2,7 +2,7 @@
 set -e
 
 CONTAINER_NAME="cloudsx-openclaw"
-IMAGE="openclaw/openclaw:latest"
+IMAGE="openclaw/openclaw:1.0"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/config.json"

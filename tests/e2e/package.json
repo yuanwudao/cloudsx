@@ -1,0 +1,16 @@
+{
+  "name": "cloudsx-e2e-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "End-to-end tests for CloudSX server management panel",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:headed": "npx playwright test --headed",
+    "test:ui": "npx playwright test --ui",
+    "test:debug": "npx playwright test --debug",
+    "test:report": "npx playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0"
+  }
+}

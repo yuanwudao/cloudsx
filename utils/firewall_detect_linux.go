@@ -20,9 +20,14 @@ func DetectFirewall() FirewallBackend {
 		}
 	}
 	if isIptablesRunning() {
-		sg, _ := NewIPTablesSecurityGroup("ipv4")
-		if sg != nil {
-			return sg
+		// firewalld may be installed but stopped; if firewall-cmd exists,
+		// the system is firewalld-based and iptables rules are just its backend.
+		// Do not fall through to raw iptables in that case.
+		if _, err := exec.LookPath("firewall-cmd"); err != nil {
+			sg, _ := NewIPTablesSecurityGroup("ipv4")
+			if sg != nil {
+				return sg
+			}
 		}
 	}
 
@@ -54,6 +59,11 @@ func IsFirewallRunning() bool {
 		}
 	}
 	if isIptablesRunning() {
+		// If firewalld is installed, iptables rules belong to it;
+		// don't report iptables as running independently.
+		if _, err := exec.LookPath("firewall-cmd"); err == nil {
+			return false
+		}
 		return true
 	}
 	return false

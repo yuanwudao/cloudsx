@@ -4,22 +4,38 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nabin13862715183/cloudsx/config"
 )
 
+const maxExtractFileSize int64 = 500 * 1024 * 1024 // 500MB per file
+
+var safeKeyRegex = regexp.MustCompile(`^[A-Z0-9_]+$`)
+
 var pluginIDRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+var pluginMutexes sync.Map
+
+func pluginMutex(id string) *sync.Mutex {
+	v, _ := pluginMutexes.LoadOrStore(id, &sync.Mutex{})
+	return v.(*sync.Mutex)
+}
 
 type PluginManifest struct {
 	ID           string              `json:"id"`
@@ -131,7 +147,8 @@ func isPIDAlive(pid int) bool {
 		return false
 	}
 	if runtime.GOOS == "windows" {
-		return proc.Signal(os.Interrupt) == nil
+		out, _ := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/NH").CombinedOutput()
+		return strings.Contains(string(out), strconv.Itoa(pid))
 	}
 	return proc.Signal(nil) == nil
 }
@@ -224,17 +241,73 @@ func PluginCount() (int, error) {
 	}
 	count := 0
 	for _, entry := range entries {
-		if entry.IsDir() {
-			if _, err := os.Stat(filepath.Join(base, entry.Name(), "manifest.json")); err == nil {
-				count++
-			}
+		if !entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if name == "iptables-installer" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(base, name, "manifest.json")); err == nil {
+			count++
 		}
 	}
 	return count, nil
 }
 
-func InstallFromURL(url string) error {
-	resp, err := http.Get(url)
+func isPrivateIP(ip net.IP) bool {
+	privateRanges := []struct {
+		network *net.IPNet
+	}{
+		{mustParseCIDR("10.0.0.0/8")},
+		{mustParseCIDR("172.16.0.0/12")},
+		{mustParseCIDR("192.168.0.0/16")},
+		{mustParseCIDR("127.0.0.0/8")},
+		{mustParseCIDR("169.254.0.0/16")},
+		{mustParseCIDR("::1/128")},
+		{mustParseCIDR("fc00::/7")},
+	}
+	for _, r := range privateRanges {
+		if r.network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func mustParseCIDR(s string) *net.IPNet {
+	_, n, err := net.ParseCIDR(s)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+func InstallFromURL(rawURL string) error {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("无效的URL: %w", err)
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return fmt.Errorf("仅支持 http/https 协议")
+	}
+	host := parsed.Hostname()
+	ips, err := net.LookupIP(host)
+	if err != nil {
+		return fmt.Errorf("DNS解析失败: %w", err)
+	}
+	for _, ip := range ips {
+		if isPrivateIP(ip) {
+			return fmt.Errorf("不允许访问内网地址: %s", ip)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return fmt.Errorf("创建请求失败: %w", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("下载失败: %w", err)
 	}
@@ -242,7 +315,10 @@ func InstallFromURL(url string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("下载失败: HTTP %d", resp.StatusCode)
 	}
-	filename := filepath.Base(url)
+	filename := filepath.Base(parsed.Path)
+	if filename == "" || filename == "." || filename == "/" {
+		filename = "plugin.tar.gz"
+	}
 	return InstallFromArchive(resp.Body, filename)
 }
 
@@ -324,6 +400,9 @@ func StartPlugin(id string) error {
 	if err := validatePluginID(id); err != nil {
 		return err
 	}
+	mu := pluginMutex(id)
+	mu.Lock()
+	defer mu.Unlock()
 	m, err := readManifest(id)
 	if err != nil {
 		return err
@@ -348,6 +427,9 @@ func StopPlugin(id string) error {
 	if err := validatePluginID(id); err != nil {
 		return err
 	}
+	mu := pluginMutex(id)
+	mu.Lock()
+	defer mu.Unlock()
 	m, err := readManifest(id)
 	if err != nil {
 		return err
@@ -374,7 +456,9 @@ func RestartPlugin(id string) error {
 	if script, ok := m.Scripts["restart"]; ok {
 		return runScript(id, script)
 	}
-	_ = StopPlugin(id)
+	if err := StopPlugin(id); err != nil {
+		return fmt.Errorf("åæ­¢å¤±è´¥: %w", err)
+	}
 	time.Sleep(500 * time.Millisecond)
 	return StartPlugin(id)
 }
@@ -480,6 +564,9 @@ func runScript(id, script string) error {
 	if _, err := os.Stat(scriptPath); err != nil {
 		return fmt.Errorf("脚本不存在: %s", script)
 	}
+	if !isSafePath(dir, scriptPath) {
+		return fmt.Errorf("èæ¬è·¯å¾ä¸å®å¨: %s", script)
+	}
 	_ = os.Chmod(scriptPath, 0755)
 
 	logsDir := filepath.Join(dir, "logs")
@@ -526,7 +613,15 @@ func buildEnvVars(id string) []string {
 	cfg, err := GetPluginConfig(id)
 	if err == nil {
 		for k, v := range cfg {
-			env = append(env, "PLUGIN_"+strings.ToUpper(k)+"="+fmt.Sprintf("%v", v))
+			envKey := "PLUGIN_" + strings.ToUpper(k)
+			if !safeKeyRegex.MatchString(envKey) {
+				continue
+			}
+			val := fmt.Sprintf("%v", v)
+			if strings.ContainsAny(val, "\n\r\x00") {
+				continue
+			}
+			env = append(env, envKey+"="+val)
 		}
 	}
 	return env
@@ -574,6 +669,9 @@ func extractTarReader(tr *tar.Reader, dest string) error {
 				return err
 			}
 		case tar.TypeReg:
+			if hdr.Size > maxExtractFileSize {
+				return fmt.Errorf("æä»¶è¿å¤§: %s (%d bytes)", hdr.Name, hdr.Size)
+			}
 			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 				return err
 			}
@@ -581,7 +679,7 @@ func extractTarReader(tr *tar.Reader, dest string) error {
 			if err != nil {
 				return err
 			}
-			if _, err := io.Copy(f, tr); err != nil {
+			if _, err := io.Copy(f, io.LimitReader(tr, maxExtractFileSize+1)); err != nil {
 				f.Close()
 				return err
 			}
@@ -598,7 +696,7 @@ func extractZip(src io.Reader, dest string) error {
 	}
 	defer os.Remove(tmpFile.Name())
 	defer tmpFile.Close()
-	if _, err := io.Copy(tmpFile, src); err != nil {
+	if _, err := io.Copy(tmpFile, io.LimitReader(src, maxExtractFileSize)); err != nil {
 		return err
 	}
 	r, err := zip.OpenReader(tmpFile.Name())
@@ -615,6 +713,9 @@ func extractZip(src io.Reader, dest string) error {
 			os.MkdirAll(target, 0755)
 			continue
 		}
+		if f.UncompressedSize64 > uint64(maxExtractFileSize) {
+			return fmt.Errorf("æä»¶è¿å¤§: %s (%d bytes)", f.Name, f.UncompressedSize64)
+		}
 		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 			return err
 		}
@@ -627,7 +728,7 @@ func extractZip(src io.Reader, dest string) error {
 			out.Close()
 			return err
 		}
-		_, err = io.Copy(out, rc)
+		_, err = io.Copy(out, io.LimitReader(rc, maxExtractFileSize+1))
 		rc.Close()
 		out.Close()
 		if err != nil {
@@ -638,9 +739,19 @@ func extractZip(src io.Reader, dest string) error {
 }
 
 func isSafePath(base, target string) bool {
-	absBase, _ := filepath.Abs(base)
-	absTarget, _ := filepath.Abs(target)
-	return strings.HasPrefix(absTarget, absBase)
+	absBase, err := filepath.Abs(base)
+	if err != nil {
+		return false
+	}
+	absTarget, err := filepath.Abs(target)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absBase, absTarget)
+	if err != nil {
+		return false
+	}
+	return !strings.HasPrefix(rel, "..") && rel != ".."
 }
 
 func findManifest(dir string) string {

@@ -1,0 +1,37 @@
+{
+  "id": "redis-installer",
+  "name": "Redis 7 内存数据库",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Redis 7 内存数据库，支持持久化存储",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "port",
+      "label": "服务端口",
+      "type": "string",
+      "default": "6379"
+    },
+    {
+      "key": "password",
+      "label": "访问密码",
+      "type": "string",
+      "default": ""
+    },
+    {
+      "key": "maxmemory",
+      "label": "最大内存",
+      "type": "string",
+      "default": "256mb"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "id": "frps-installer",
+  "name": "FRP 服务端 (frps)",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 FRP 服务端（frps），支持内网穿透",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "bind_port",
+      "label": "绑定端口",
+      "type": "string",
+      "default": "7000"
+    },
+    {
+      "key": "dashboard_port",
+      "label": "仪表盘端口",
+      "type": "string",
+      "default": "7500"
+    },
+    {
+      "key": "dashboard_user",
+      "label": "仪表盘用户名",
+      "type": "string",
+      "default": "admin"
+    },
+    {
+      "key": "dashboard_password",
+      "label": "仪表盘密码",
+      "type": "string",
+      "default": "cloudsx2024"
+    },
+    {
+      "key": "token",
+      "label": "认证令牌",
+      "type": "string",
+      "default": "cloudsx2024"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

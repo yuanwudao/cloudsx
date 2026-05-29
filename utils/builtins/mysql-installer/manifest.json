@@ -1,0 +1,43 @@
+{
+  "id": "mysql-installer",
+  "name": "MySQL 8.0 数据库",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 MySQL 8.0 关系型数据库，支持 InnoDB/MyISAM 存储引擎",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "root_password",
+      "label": "Root 密码",
+      "type": "string",
+      "default": "cloudsx2024"
+    },
+    {
+      "key": "port",
+      "label": "服务端口",
+      "type": "string",
+      "default": "3306"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据存储目录",
+      "type": "string",
+      "default": "/opt/cloudsx-mysql/data"
+    },
+    {
+      "key": "max_connections",
+      "label": "最大连接数",
+      "type": "string",
+      "default": "151"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

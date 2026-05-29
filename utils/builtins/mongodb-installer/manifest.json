@@ -1,0 +1,43 @@
+{
+  "id": "mongodb-installer",
+  "name": "MongoDB 7 数据库",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 MongoDB 7 文档型数据库",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "root_user",
+      "label": "管理员用户名",
+      "type": "string",
+      "default": "admin"
+    },
+    {
+      "key": "root_password",
+      "label": "管理员密码",
+      "type": "string",
+      "default": "cloudsx2024"
+    },
+    {
+      "key": "port",
+      "label": "服务端口",
+      "type": "string",
+      "default": "27017"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据存储目录",
+      "type": "string",
+      "default": "/opt/cloudsx-mongodb/data"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

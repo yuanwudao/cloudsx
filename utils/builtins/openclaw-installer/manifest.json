@@ -1,0 +1,31 @@
+{
+  "id": "openclaw-installer",
+  "name": "OpenClaw",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 OpenClaw 平台",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "port",
+      "label": "访问端口",
+      "type": "string",
+      "default": "8000"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据目录",
+      "type": "string",
+      "default": "/opt/cloudsx-openclaw/data"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

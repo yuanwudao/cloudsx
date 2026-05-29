@@ -1,0 +1,37 @@
+{
+  "id": "phpmyadmin-installer",
+  "name": "phpMyAdmin",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 phpMyAdmin 数据库管理工具",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "port",
+      "label": "访问端口",
+      "type": "string",
+      "default": "8080"
+    },
+    {
+      "key": "pma_host",
+      "label": "MySQL 主机地址",
+      "type": "string",
+      "default": "cloudsx-mysql"
+    },
+    {
+      "key": "pma_port",
+      "label": "MySQL 端口",
+      "type": "string",
+      "default": "3306"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

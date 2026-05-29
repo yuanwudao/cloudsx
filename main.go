@@ -118,11 +118,7 @@ func main() {
 			utils.PrintRed("注册内置插件失败: %v", err)
 		}
 	}()
-	go func() {
-		if err := utils.EnsurePosteioPlugin(); err != nil {
-			utils.PrintRed("注册外部插件失败: %v", err)
-		}
-	}()
+	go utils.EnsureAllExternalDockerPlugins()
 	go func() {
 		if err := utils.EnsureBuiltinFtpPlugin(); err != nil {
 			utils.PrintRed("注册内置插件失败: %v", err)

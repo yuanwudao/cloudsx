@@ -1,0 +1,43 @@
+{
+  "id": "wordpress-installer",
+  "name": "WordPress",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 WordPress 内容管理系统",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "port",
+      "label": "访问端口",
+      "type": "string",
+      "default": "8080"
+    },
+    {
+      "key": "db_host",
+      "label": "数据库主机",
+      "type": "string",
+      "default": "cloudsx-mysql"
+    },
+    {
+      "key": "db_user",
+      "label": "数据库用户名",
+      "type": "string",
+      "default": "root"
+    },
+    {
+      "key": "db_password",
+      "label": "数据库密码",
+      "type": "string",
+      "default": "cloudsx2024"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "qdrant-installer",
+  "name": "Qdrant 向量数据库",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Qdrant 向量数据库，支持高性能向量相似度搜索",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "grpc_port",
+      "label": "gRPC 端口",
+      "type": "string",
+      "default": "6333"
+    },
+    {
+      "key": "rest_port",
+      "label": "REST API 端口",
+      "type": "string",
+      "default": "6334"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据存储目录",
+      "type": "string",
+      "default": "/opt/cloudsx-qdrant/storage"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

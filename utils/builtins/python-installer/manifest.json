@@ -1,0 +1,25 @@
+{
+  "id": "python-installer",
+  "name": "Python 3.12",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Python 3.12 运行环境，可通过终端执行 Python 脚本",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "work_dir",
+      "label": "工作目录",
+      "type": "string",
+      "default": "/opt/cloudsx-python/app"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

@@ -137,32 +137,27 @@ func isPIDAlive(pid int) bool {
 }
 
 func checkAliveStatus(id string) string {
-	if id == "docker-installer" {
+	switch id {
+	case "docker-installer":
 		CheckDockerStatus()
-		s, _ := readStatus(id)
-		return s.Status
+	case "nginx-installer":
+		CheckNginxStatus()
+	case "ftp-installer":
+		CheckFtpStatus()
+	default:
+		if containerName, ok := dockerPluginRegistry[id]; ok {
+			checkAndWriteDockerStatus(id, containerName)
+		} else {
+			s, _ := readStatus(id)
+			if s.Status == "running" && s.PID > 0 && !isPIDAlive(s.PID) {
+				s.Status = "stopped"
+				s.PID = 0
+				_ = writeStatus(id, s)
+			}
+			return s.Status
+		}
 	}
-		if id == "nginx-installer" {
-			CheckNginxStatus()
-			s, _ := readStatus(id)
-			return s.Status
-		}
-		if id == "ftp-installer" {
-			CheckFtpStatus()
-			s, _ := readStatus(id)
-			return s.Status
-		}
-		if id == "posteio-installer" {
-			CheckPosteioStatus()
-			s, _ := readStatus(id)
-			return s.Status
-		}
 	s, _ := readStatus(id)
-	if s.Status == "running" && s.PID > 0 && !isPIDAlive(s.PID) {
-		s.Status = "stopped"
-		s.PID = 0
-		_ = writeStatus(id, s)
-	}
 	return s.Status
 }
 
@@ -193,20 +188,17 @@ func ListPlugins() ([]PluginInfo, error) {
 		if id == "docker-installer" {
 			_, err := exec.LookPath("docker")
 			installed = err == nil
+		} else if id == "nginx-installer" {
+			_, err := exec.LookPath("nginx")
+			installed = err == nil
+		} else if id == "ftp-installer" {
+			_, err := exec.LookPath("vsftpd")
+			installed = err == nil
+		} else if IsDockerPlugin(id) {
+			_, err := exec.LookPath("docker")
+			installed = err == nil
 		}
-			if id == "nginx-installer" {
-				_, err := exec.LookPath("nginx")
-				installed = err == nil
-			}
-			if id == "ftp-installer" {
-				_, err := exec.LookPath("vsftpd")
-				installed = err == nil
-			}
-			if id == "posteio-installer" {
-				_, err := exec.LookPath("docker")
-				installed = err == nil
-			}
-			list = append(list, PluginInfo{
+		list = append(list, PluginInfo{
 				ID:          m.ID,
 				Name:        m.Name,
 				Version:     m.Version,

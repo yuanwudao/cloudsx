@@ -1,0 +1,37 @@
+{
+  "id": "homeassistant-installer",
+  "name": "Home Assistant",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Home Assistant 智能家居平台",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "port",
+      "label": "访问端口",
+      "type": "string",
+      "default": "8123"
+    },
+    {
+      "key": "timezone",
+      "label": "时区",
+      "type": "string",
+      "default": "Asia/Shanghai"
+    },
+    {
+      "key": "config_dir",
+      "label": "配置目录",
+      "type": "string",
+      "default": "/opt/cloudsx-homeassistant/config"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

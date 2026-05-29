@@ -1,0 +1,37 @@
+{
+  "id": "tidb-installer",
+  "name": "TiDB 分布式数据库",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 TiDB 分布式数据库（单机模式），兼容 MySQL 协议",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "port",
+      "label": "MySQL 兼容端口",
+      "type": "string",
+      "default": "4000"
+    },
+    {
+      "key": "status_port",
+      "label": "状态端口",
+      "type": "string",
+      "default": "10080"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据存储目录",
+      "type": "string",
+      "default": "/opt/cloudsx-tidb/data"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

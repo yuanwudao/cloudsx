@@ -1,0 +1,31 @@
+{
+  "id": "php-installer",
+  "name": "PHP 8.2-FPM",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 PHP 8.2-FPM 运行环境",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "port",
+      "label": "监听端口",
+      "type": "string",
+      "default": "9000"
+    },
+    {
+      "key": "www_root",
+      "label": "网站根目录",
+      "type": "string",
+      "default": "/opt/cloudsx-php/www"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

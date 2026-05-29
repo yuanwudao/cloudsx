@@ -1,0 +1,31 @@
+{
+  "id": "milvus-installer",
+  "name": "Milvus 向量数据库",
+  "version": "1.0.0",
+  "description": "基于 Docker 部署的 Milvus 向量数据库（Standalone 模式）",
+  "author": "外部插件",
+  "scripts": {
+    "install": "install.sh",
+    "start": "start.sh",
+    "stop": "stop.sh",
+    "uninstall": "uninstall.sh"
+  },
+  "config": [
+    {
+      "key": "api_port",
+      "label": "API 端口",
+      "type": "string",
+      "default": "19530"
+    },
+    {
+      "key": "data_dir",
+      "label": "数据存储目录",
+      "type": "string",
+      "default": "/opt/cloudsx-milvus/data"
+    }
+  ],
+  "requirements": {
+    "os": ["linux"],
+    "commands": ["docker"]
+  }
+}

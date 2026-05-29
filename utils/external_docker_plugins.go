@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 //go:embed builtins/mysql-installer builtins/php-installer builtins/python-installer builtins/minio-installer builtins/ldap-installer builtins/redis-installer builtins/elasticsearch-installer builtins/consul-installer builtins/rabbitmq-installer builtins/phpmyadmin-installer builtins/wordpress-installer builtins/frps-installer builtins/frpc-installer builtins/postgresql-installer builtins/kibana-installer builtins/memcached-installer builtins/mongodb-installer builtins/qdrant-installer builtins/milvus-installer builtins/mariadb-installer builtins/tidb-installer builtins/openclaw-installer builtins/hermes-installer builtins/homeassistant-installer builtins/apache-installer builtins/posteio-installer
@@ -49,7 +51,9 @@ func IsDockerPlugin(id string) bool {
 }
 
 func isDockerContainerRunning(containerName string) bool {
-	cmd := exec.Command("docker", "ps", "--format", "{{.Names}}")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "ps", "--format", "{{.Names}}")
 	out, err := cmd.Output()
 	if err != nil {
 		return false

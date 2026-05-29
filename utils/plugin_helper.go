@@ -366,10 +366,14 @@ func InstallFromArchive(src io.Reader, filename string) error {
 
 	srcDir := filepath.Dir(manifestPath)
 	destDir := pluginDir(manifest.ID)
+	mu := pluginMutex(manifest.ID)
+	mu.Lock()
 	if _, err := os.Stat(destDir); err == nil {
 		os.RemoveAll(destDir)
 	}
-	if err := os.Rename(srcDir, destDir); err != nil {
+	err = os.Rename(srcDir, destDir)
+	mu.Unlock()
+	if err != nil {
 		return fmt.Errorf("移动插件目录失败: %w", err)
 	}
 
@@ -449,6 +453,9 @@ func RestartPlugin(id string) error {
 	if err := validatePluginID(id); err != nil {
 		return err
 	}
+	mu := pluginMutex(id)
+	mu.Lock()
+	defer mu.Unlock()
 	m, err := readManifest(id)
 	if err != nil {
 		return err
@@ -456,29 +463,53 @@ func RestartPlugin(id string) error {
 	if script, ok := m.Scripts["restart"]; ok {
 		return runScript(id, script)
 	}
-	if err := StopPlugin(id); err != nil {
-		return fmt.Errorf("åæ­¢å¤±è´¥: %w", err)
+	// inline stop logic (cannot call StopPlugin - would deadlock)
+	if stopScript, ok := m.Scripts["stop"]; ok {
+		if err := runScript(id, stopScript); err != nil {
+			writeStatus(id, &PluginStatus{Status: "error", LastError: err.Error()})
+			return fmt.Errorf("åæ­¢å¤±è´¥: %w", err)
+		}
+		writeStatus(id, &PluginStatus{Status: "stopped"})
 	}
 	time.Sleep(500 * time.Millisecond)
-	return StartPlugin(id)
+	// inline start logic
+	startScript, ok := m.Scripts["start"]
+	if !ok {
+		return fmt.Errorf("æä»¶æ²¡æ start èæ¬")
+	}
+	if err := runScript(id, startScript); err != nil {
+		writeStatus(id, &PluginStatus{Status: "error", LastError: err.Error()})
+		return err
+	}
+	pid := findPluginPID(id)
+	return writeStatus(id, &PluginStatus{
+		Status:    "running",
+		PID:       pid,
+		StartedAt: time.Now().Format(time.RFC3339),
+	})
 }
 
 func UninstallPlugin(id string) error {
 	if err := validatePluginID(id); err != nil {
 		return err
 	}
+	mu := pluginMutex(id)
+	mu.Lock()
+	defer mu.Unlock()
 	m, err := readManifest(id)
 	if err != nil {
 		return err
 	}
 	if script, ok := m.Scripts["uninstall"]; ok {
-		_ = runScript(id, script)
-	}
-		_ = writeStatus(id, &PluginStatus{Status: "stopped"})
-		if IsBuiltinPlugin(id) {
-			return nil
+		if err := runScript(id, script); err != nil {
+			return fmt.Errorf("卸载脚本执行失败: %w", err)
 		}
-		return os.RemoveAll(pluginDir(id))
+	}
+	_ = writeStatus(id, &PluginStatus{Status: "stopped"})
+	if IsBuiltinPlugin(id) {
+		return nil
+	}
+	return os.RemoveAll(pluginDir(id))
 }
 
 func GetPluginConfig(id string) (map[string]any, error) {
@@ -533,6 +564,10 @@ func GetPluginLogs(id, logFile string) (string, error) {
 			return "", nil
 		}
 		return "", err
+	}
+	const maxLogSize = 10 << 20 // 10MB
+	if len(data) > maxLogSize {
+		data = data[len(data)-maxLogSize:]
 	}
 	return string(data), nil
 }
@@ -592,7 +627,7 @@ func runScript(id, script string) error {
 	cmd.Stderr = logFile
 	err = cmd.Run()
 	if err != nil {
-		logFile.Close()
+		logFile.Sync()
 		logContent, _ := os.ReadFile(filepath.Join(logsDir, logName))
 		output := strings.TrimSpace(string(logContent))
 		if output != "" {

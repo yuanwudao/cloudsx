@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -19,11 +21,28 @@ import (
 
 var globalConfigOnce sync.Once
 
+// projectRoot returns the module root directory by searching upward for go.mod.
+func projectRoot() string {
+	_, filename, _, _ := runtime.Caller(0)
+	dir := filepath.Dir(filename)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "."
+}
+
 // initGlobalConfig initializes the global config singleton exactly once.
 // Viper is not concurrent-safe, so this must complete before any t.Parallel tests run.
 func initGlobalConfig() {
 	globalConfigOnce.Do(func() {
-		_ = os.Chdir("E:/Project/nabin/project/cloudsx")
+		_ = os.Chdir(projectRoot())
 		_ = config.LoadConfig()
 		_ = config.SetConfigValue("salt", "test_salt_12345", false)
 		_ = config.SetConfigValue("jwt_secret", "test_jwt_secret_abcde", false)

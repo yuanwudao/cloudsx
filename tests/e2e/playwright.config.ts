@@ -22,10 +22,10 @@ export default defineConfig({
   ],
 
   use: {
-    baseURL: process.env.CLOUDSX_BASE_URL || 'http://localhost:5106',
+    baseURL: process.env.CLOUDSX_BASE_URL || 'http://localhost:5106/panel/',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
+    video: 'off',
     actionTimeout: 15_000,
   },
 

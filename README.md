@@ -35,7 +35,7 @@ rm -rf web/* && cp -r frontend/dist/* web/
 #### 2. 编译（需要几个架构就编译几次）
 
 ```bash
-# amd64（x86_64 服务器）
+# x86_64 服务器（GOARCH 仍用 amd64）
 GOOS=linux GOARCH=amd64 go build -ldflags "-X main.BuildVersion=<版本号>" -o cloudsx .
 
 # arm64（ARM 服务器）
@@ -49,6 +49,7 @@ GOOS=linux GOARCH=arm64 go build -ldflags "-X main.BuildVersion=<版本号>" -o 
 ```bash
 mkdir -p cloudsx-<版本号> && mv cloudsx cloudsx-<版本号>/
 tar -czf cloudsx-<版本号>-linux-<架构>.tar.gz cloudsx-<版本号>/
+# 示例: cloudsx-0.16.0-linux-x86_64.tar.gz
 ```
 
 #### 4. 计算哈希 & 更新 version.json
@@ -64,8 +65,8 @@ sha256sum cloudsx-<版本号>-linux-*.tar.gz
     "version": "<版本号>",
     "changelog": "<更新说明>",
     "platforms": {
-        "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-<版本号>-linux-amd64.tar.gz",
+        "linux-x86_64": {
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-<版本号>-linux-x86_64.tar.gz",
             "hash": "<SHA256>"
         },
         "linux-arm64": {

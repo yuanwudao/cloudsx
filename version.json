@@ -2,8 +2,8 @@
     "version": "0.15.43",
     "changelog": "插件管理页面添加分类标签页（数据库/Web服务/基础设施/网络工具/开发工具）",
     "platforms": {
-        "linux-amd64": {
-            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.43-linux-amd64.tar.gz",
+        "linux-x86_64": {
+            "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.15.43-linux-x86_64.tar.gz",
             "hash": "7a2356811fe0346f7feeb59a48e2b41f6665e8d1d9ad1bf5e6539c865b399f9b"
         }
     }

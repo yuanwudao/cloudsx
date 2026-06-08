@@ -1,4 +1,4 @@
-# CloudSX
+# CloudSX 服务器管理面板
 
 轻量级 Linux 服务器管理面板，Go + Vue 3 开发，开箱即用。
 
@@ -83,12 +83,6 @@ go build -o cloudsx .
 
 脚本会自动完成：前端编译 → amd64/arm64 双架构编译 → 打包 → 计算哈希 → 生成 `version.json`。
 
-然后通过 GitHub Releases 发布：
-
-```bash
-gh release create v<版本号> cloudsx-<版本号>-linux-*.tar.gz version.json \
-  --title "v<版本号>" --notes "<更新说明>"
-```
 
 ## License
 

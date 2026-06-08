@@ -117,11 +117,7 @@ func (u *Updater) resolvePlatform(info *UpdateInfo) {
 	if len(info.Platforms) == 0 {
 		return
 	}
-	arch := runtime.GOARCH
-	if arch == "amd64" {
-		arch = "x86_64"
-	}
-	key := runtime.GOOS + "-" + arch
+	key := runtime.GOOS + "-" + runtime.GOARCH
 	if pf, ok := info.Platforms[key]; ok {
 		info.URL = pf.URL
 		info.Hash = pf.Hash

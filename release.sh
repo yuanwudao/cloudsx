@@ -10,9 +10,7 @@ cd "$(dirname "$0")"
 VERSION="${1:?用法: $0 <版本号> [更新说明]}"
 CHANGELOG="${2:-版本 $VERSION}"
 
-# GOARCH=编译架构 → 对外显示名
-COMPILE_ARCHS=("amd64" "arm64")
-DISPLAY_NAMES=("x86_64" "arm64")
+ARCHS="amd64 arm64"
 
 echo "=== CloudSX v${VERSION} 发布构建 ==="
 
@@ -37,24 +35,22 @@ rm -rf frontend/dist
 # 3. 多架构交叉编译 + 打包
 echo ""
 echo "=== 3. 编译 & 打包 ==="
-for i in "${!COMPILE_ARCHS[@]}"; do
-    GOARCH="${COMPILE_ARCHS[$i]}"
-    DISPLAY="${DISPLAY_NAMES[$i]}"
+for ARCH in $ARCHS; do
     echo ""
-    echo "--- linux-${DISPLAY} ---"
+    echo "--- linux-${ARCH} ---"
 
-    GOOS=linux GOARCH=$GOARCH go build \
+    GOOS=linux GOARCH=$ARCH go build \
         -ldflags "-X main.BuildVersion=${VERSION}" \
         -o cloudsx .
 
     mkdir -p "cloudsx-${VERSION}"
     mv cloudsx "cloudsx-${VERSION}/"
-    tar -czf "cloudsx-${VERSION}-linux-${DISPLAY}.tar.gz" "cloudsx-${VERSION}/"
+    tar -czf "cloudsx-${VERSION}-linux-${ARCH}.tar.gz" "cloudsx-${VERSION}/"
     rm -rf "cloudsx-${VERSION}"
 
-    HASH=$(sha256sum "cloudsx-${VERSION}-linux-${DISPLAY}.tar.gz" | awk '{print $1}')
-    SIZE=$(ls -lh "cloudsx-${VERSION}-linux-${DISPLAY}.tar.gz" | awk '{print $5}')
-    echo "  文件: cloudsx-${VERSION}-linux-${DISPLAY}.tar.gz ($SIZE)"
+    HASH=$(sha256sum "cloudsx-${VERSION}-linux-${ARCH}.tar.gz" | awk '{print $1}')
+    SIZE=$(ls -lh "cloudsx-${VERSION}-linux-${ARCH}.tar.gz" | awk '{print $5}')
+    echo "  文件: cloudsx-${VERSION}-linux-${ARCH}.tar.gz ($SIZE)"
     echo "  哈希: $HASH"
 done
 
@@ -64,17 +60,16 @@ echo "=== 4. 生成 version.json ==="
 
 PLATFORMS=""
 FIRST=true
-for i in "${!COMPILE_ARCHS[@]}"; do
-    DISPLAY="${DISPLAY_NAMES[$i]}"
-    HASH=$(sha256sum "cloudsx-${VERSION}-linux-${DISPLAY}.tar.gz" | awk '{print $1}')
+for ARCH in $ARCHS; do
+    HASH=$(sha256sum "cloudsx-${VERSION}-linux-${ARCH}.tar.gz" | awk '{print $1}')
     if [ "$FIRST" = true ]; then
         FIRST=false
     else
         PLATFORMS="$PLATFORMS,"
     fi
     PLATFORMS="${PLATFORMS}
-        \"linux-${DISPLAY}\": {
-            \"url\": \"https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-${VERSION}-linux-${DISPLAY}.tar.gz\",
+        \"linux-${ARCH}\": {
+            \"url\": \"https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-${VERSION}-linux-${ARCH}.tar.gz\",
             \"hash\": \"${HASH}\"
         }"
 done
@@ -93,13 +88,13 @@ echo "  version.json 已生成"
 # 5. 输出汇总
 echo ""
 echo "=== 5. 发布文件 ==="
-for DISPLAY in "${DISPLAY_NAMES[@]}"; do
-    ls -lh "cloudsx-${VERSION}-linux-${DISPLAY}.tar.gz" | awk '{print "  " $NF " (" $5 ")"}'
+for ARCH in $ARCHS; do
+    ls -lh "cloudsx-${VERSION}-linux-${ARCH}.tar.gz" | awk '{print "  " $NF " (" $5 ")"}'
 done
 echo ""
 echo "=== 完成 ==="
 echo "上传以下文件到 https://www.yuanwudao.cn/files/public/cloudsx/ ："
-for DISPLAY in "${DISPLAY_NAMES[@]}"; do
-    echo "  - cloudsx-${VERSION}-linux-${DISPLAY}.tar.gz"
+for ARCH in $ARCHS; do
+    echo "  - cloudsx-${VERSION}-linux-${ARCH}.tar.gz"
 done
 echo "  - version.json"

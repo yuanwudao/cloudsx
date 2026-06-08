@@ -1,13 +1,13 @@
 {
-    "changelog": "恢复amd64架构命名",
+    "changelog": "恢复amd64架构命名，模块路径改为yuanwudao/cloudsx",
     "platforms": {
         "linux-amd64": {
             "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.17.1-linux-amd64.tar.gz",
-            "hash": "e6ec1f917bda0cc17aaf0d2f386d8beeee16eeb8e184ef88b678d99babc263e4"
+            "hash": "7d871f2da3d254bb8c15537763d78ceb70abe8cc39ebceca563dd28854050432"
         },
         "linux-arm64": {
             "url": "https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-0.17.1-linux-arm64.tar.gz",
-            "hash": "9499cde4eff114e4db9d18153595b116362e5164c29bbf464553b4cf7f85e099"
+            "hash": "43a773aa9784e0d1f5f3f7574bcfa4d48d103d8f646e0fd556f3c360b01eeb04"
         }
     },
     "version": "0.17.1"

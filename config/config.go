@@ -43,7 +43,7 @@ func LoadConfig() error {
 				"salt":       "",
 				"data":       "",
 				"web":        "",
-				"update_url":    "https://www.yuanwudao.cn/files/public/cloudsx/version.json",
+				"update_url":    "https://raw.githubusercontent.com/yuanwudao/cloudsx/main/version.json",
 					"log_retention": 90,
 			}
 

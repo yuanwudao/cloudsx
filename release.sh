@@ -69,7 +69,7 @@ for ARCH in $ARCHS; do
     fi
     PLATFORMS="${PLATFORMS}
         \"linux-${ARCH}\": {
-            \"url\": \"https://www.yuanwudao.cn/files/public/cloudsx/cloudsx-${VERSION}-linux-${ARCH}.tar.gz\",
+            \"url\": \"https://github.com/yuanwudao/cloudsx/releases/download/v${VERSION}/cloudsx-${VERSION}-linux-${ARCH}.tar.gz\",
             \"hash\": \"${HASH}\"
         }"
 done
@@ -93,8 +93,7 @@ for ARCH in $ARCHS; do
 done
 echo ""
 echo "=== 完成 ==="
-echo "上传以下文件到 https://www.yuanwudao.cn/files/public/cloudsx/ ："
+echo "使用 gh release create v${VERSION} cloudsx-${VERSION}-linux-*.tar.gz version.json --title \"v${VERSION}\" --notes \"${CHANGELOG}\" 发布到 GitHub"
 for ARCH in $ARCHS; do
     echo "  - cloudsx-${VERSION}-linux-${ARCH}.tar.gz"
 done
-echo "  - version.json"

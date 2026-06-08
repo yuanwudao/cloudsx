@@ -14,7 +14,7 @@ import (
 	"github.com/yuanwudao/cloudsx/utils"
 )
 
-const defaultUpdateURL = "https://www.yuanwudao.cn/files/public/cloudsx/version.json"
+const defaultUpdateURL = "https://raw.githubusercontent.com/yuanwudao/cloudsx/main/version.json"
 
 // ConfigController 配置控制器
 type ConfigController struct {

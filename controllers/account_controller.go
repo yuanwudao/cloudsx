@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/utils"
+	"github.com/yuanwudao/cloudsx/utils"
 )
 
 // protectedAccounts 受保护的系统账户，禁止通过 API 删除

@@ -17,11 +17,11 @@ import (
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/config"
-	"github.com/nabin13862715183/cloudsx/commands"
-	"github.com/nabin13862715183/cloudsx/models"
-	"github.com/nabin13862715183/cloudsx/routes"
-	"github.com/nabin13862715183/cloudsx/utils"
+	"github.com/yuanwudao/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/commands"
+	"github.com/yuanwudao/cloudsx/models"
+	"github.com/yuanwudao/cloudsx/routes"
+	"github.com/yuanwudao/cloudsx/utils"
 )
 
 //go:embed web

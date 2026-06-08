@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nabin13862715183/cloudsx/models"
+	"github.com/yuanwudao/cloudsx/models"
 )
 
 // ========== DatabaseType.Validate ==========

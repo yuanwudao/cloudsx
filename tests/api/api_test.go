@@ -13,9 +13,9 @@ import (
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/config"
-	"github.com/nabin13862715183/cloudsx/models"
-	routers "github.com/nabin13862715183/cloudsx/routes"
+	"github.com/yuanwudao/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/models"
+	routers "github.com/yuanwudao/cloudsx/routes"
 )
 
 // ──────────────────────────────────────────────

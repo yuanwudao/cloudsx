@@ -15,7 +15,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/config"
 )
 
 const (

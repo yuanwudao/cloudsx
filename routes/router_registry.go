@@ -9,8 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/controllers"
-	"github.com/nabin13862715183/cloudsx/models"
+	"github.com/yuanwudao/cloudsx/controllers"
+	"github.com/yuanwudao/cloudsx/models"
 )
 
 // InitRoutes 统一初始化所有路由

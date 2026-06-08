@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/controllers"
+	"github.com/yuanwudao/cloudsx/controllers"
 )
 
 func SetupFtpRouter(r *gin.RouterGroup, db *gorm.DB, controller *controllers.FtpController) {

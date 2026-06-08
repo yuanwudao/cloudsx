@@ -3,7 +3,7 @@ package commands
 import (
     "fmt"
     
-	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/config"
 )
 
 func Version() error {

@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/config"
 )
 
 const maxExtractFileSize int64 = 500 * 1024 * 1024 // 500MB per file

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/config"
 )
 
 //go:embed builtins/iptables-installer/*

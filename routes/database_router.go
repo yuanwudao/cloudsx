@@ -2,7 +2,7 @@ package routers
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/nabin13862715183/cloudsx/controllers"
+	"github.com/yuanwudao/cloudsx/controllers"
 )
 
 func SetupDatabaseRouter(r *gin.RouterGroup, controller *controllers.DatabaseController) {

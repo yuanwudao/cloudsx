@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/models"
+	"github.com/yuanwudao/cloudsx/models"
 )
 
 // WriteAuditLog 记录操作审计日志（从 gin.Context 提取用户信息后委托给 models）

@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/config"
 
 	mysqldrv "github.com/go-sql-driver/mysql"
 

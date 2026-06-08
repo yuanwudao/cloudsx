@@ -3,7 +3,7 @@ package tests
 import (
 	"testing"
 
-	"github.com/nabin13862715183/cloudsx/utils"
+	"github.com/yuanwudao/cloudsx/utils"
 )
 
 // ========== validatePluginID (tested indirectly through exported functions) ==========

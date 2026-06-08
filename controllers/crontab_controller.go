@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/utils"
+	"github.com/yuanwudao/cloudsx/utils"
 )
 
 // CrontabController 定时任务控制器

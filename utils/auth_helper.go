@@ -5,7 +5,7 @@ import (
 
     "github.com/gin-gonic/gin"
     "gorm.io/gorm"
-    "github.com/nabin13862715183/cloudsx/models"
+    "github.com/yuanwudao/cloudsx/models"
 )
 
 // GetCurrentUser 通过上下文获取当前用户信息

@@ -14,8 +14,8 @@ import (
 
 	"github.com/glebarez/sqlite"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/nabin13862715183/cloudsx/config"
-	"github.com/nabin13862715183/cloudsx/models"
+	"github.com/yuanwudao/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/models"
 	"gorm.io/gorm"
 )
 

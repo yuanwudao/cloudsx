@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/nabin13862715183/cloudsx/utils"
+	"github.com/yuanwudao/cloudsx/utils"
 )
 
 type PluginController struct{}

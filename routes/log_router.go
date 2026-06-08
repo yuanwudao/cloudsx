@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/nabin13862715183/cloudsx/controllers"
+	"github.com/yuanwudao/cloudsx/controllers"
 )
 
 func SetupLogRouter(r *gin.RouterGroup, controller *controllers.LogController) {

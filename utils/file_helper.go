@@ -85,7 +85,7 @@ func IsPathInside(parent, child string) bool {
 		return strings.HasPrefix(strings.ToLower(cleanChild), strings.ToLower(prefix))
 	}
 	return strings.HasPrefix(cleanChild, prefix)
-}
+}
 // PathHasPrefix 检查 path 是否以 prefix 开头，Windows 上大小写不敏感
 func PathHasPrefix(path, prefix string) bool {
 	prefixWithSep := prefix + string(os.PathSeparator)

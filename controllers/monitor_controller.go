@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/nabin13862715183/cloudsx/models"
+	"github.com/yuanwudao/cloudsx/models"
 )
 
 const maxQueryRangeDays = 31

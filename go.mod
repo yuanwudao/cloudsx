@@ -1,4 +1,4 @@
-module github.com/nabin13862715183/cloudsx
+module github.com/yuanwudao/cloudsx
 
 go 1.25.0
 

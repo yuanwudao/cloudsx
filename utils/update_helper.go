@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nabin13862715183/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/config"
 )
 
 // PlatformFile 单个平台的下载信息

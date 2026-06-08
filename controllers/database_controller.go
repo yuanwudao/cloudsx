@@ -15,8 +15,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/models"
-	"github.com/nabin13862715183/cloudsx/utils"
+	"github.com/yuanwudao/cloudsx/models"
+	"github.com/yuanwudao/cloudsx/utils"
 )
 
 const maxLimit = 100

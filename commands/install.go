@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nabin13862715183/cloudsx/utils"
+	"github.com/yuanwudao/cloudsx/utils"
 )
 
 // 发行版类型

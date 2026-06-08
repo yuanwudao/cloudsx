@@ -10,8 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/nabin13862715183/cloudsx/config"
-	"github.com/nabin13862715183/cloudsx/utils"
+	"github.com/yuanwudao/cloudsx/config"
+	"github.com/yuanwudao/cloudsx/utils"
 )
 
 const defaultUpdateURL = "https://www.yuanwudao.cn/files/public/cloudsx/version.json"
